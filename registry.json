@@ -3,7 +3,22 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-16T00:00:00Z",
+  "updated_at": "2026-12-17T11:21:00Z",
   "mirrors": [],
-  "plugins": []
+  "plugins": [
+    {
+      "id": "ai-service",
+      "name": "AI 服务",
+      "version": "2.0.1",
+      "category": "system",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.0.1/ai-service-2.0.1-arm64.tar.gz",
+      "sha256": "da25fa82906a90363cba1aa9f952eac450b62be7e40c282d79e29eca95180071",
+      "size_bytes": 3710271,
+      "license": "MIT",
+      "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、智能路由、协议转译及统一 FinOps 账本于一体。",
+      "homepage": "https://github.com/getcairnos/apps"
+    }
+  ]
 }
