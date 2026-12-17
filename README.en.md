@@ -1,10 +1,16 @@
 <div align="center">
 
-🌐 [简体中文](./README.md) · [繁體中文 (香港)](./README.zh-HK.md) · **English**
+🌐 [简体中文](./README.md) | [繁體中文 (香港)](./README.zh-HK.md) | **English**
 
-# CairnOS Apps — Official Plugin Registry & Extensions for CairnOS AI Router
+<br>
 
-*Microkernel On-Demand Plugin Ecosystem for CairnOS*
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/getcairnos/router/main/assets/cairn-logo-horizontal-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/getcairnos/router/main/assets/cairn-logo-horizontal-light.svg">
+  <img alt="CairnOS" src="https://raw.githubusercontent.com/getcairnos/router/main/assets/cairn-logo-horizontal-light.svg" height="48">
+</picture>
+
+# CairnOS Apps — Official Plugin Registry & Extensions
 
 [![Registry](https://img.shields.io/badge/Registry-v1.0-2563eb)](registry.json)
 [![Schema](https://img.shields.io/badge/Docs-Registry%20Schema-0ea5e9)](docs/REGISTRY_SCHEMA.md)
@@ -18,10 +24,10 @@
 
 ## Philosophy: Clean Microkernel Core + On-Demand Extensions
 
-**CairnOS Apps** is the official pure-white plugin registry and extension ecosystem for **CairnOS AI Router OS**. Guided by our microkernel design principles:
+**CairnOS Apps** is the official pure-white plugin registry and extension ecosystem for **CairnOS AI Router OS**:
 
-- **Minimal Factory Core**: Base router firmware ships only with the essential networking data plane, security perimeter, and standard host interfaces—no bloated pre-installed extras.
-- **Install On Demand**: Network diagnostic utilities, system tools, UI themes, and local network extensions are installed independently as needed.
+- **Decoupled Default Core Plugins**: Both the App Store and Cairn AI Assistant ship as independent plugins decoupled from the microkernel—enabled out of the box with firmware-free hot updates, and freely toggleable on demand so the base OS stays lean.
+- **Install On Demand**: Network diagnostic utilities, system tools, UI themes, and local network extensions install independently from the official registry as needed.
 - **Clean Uninstall (Zero Leftovers)**: Removing a plugin automatically cleans up its dedicated configs, temporary files, and background services with zero orphan processes.
 
 ## How the CairnOS App Registry Works
