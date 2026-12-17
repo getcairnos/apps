@@ -1,6 +1,6 @@
 ---
 name: 插件收录与扩展需求
-about: 提交符合纯白合规标准的成蹊（CairnOS）插件收录申请，或提出新的官方扩展建议
+about: 提交符合纯白合规标准的成蹊 AI 路由器插件收录申请，或提出新的官方扩展建议
 title: "[Plugin] "
 labels: plugin
 assignees: ""
