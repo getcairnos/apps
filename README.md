@@ -1,6 +1,6 @@
 <div align="center">
 
-**简体中文** | [繁體中文 (香港)](./README.zh-HK.md) | [English](./README.en.md)
+🌐 **简体中文** · [繁體中文 (香港)](./README.zh-HK.md) · [English](./README.en.md)
 
 # CairnOS Apps — 成蹊 AI 路由器官方应用市场与插件生态
 

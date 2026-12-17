@@ -1,6 +1,6 @@
 <div align="center">
 
-[简体中文](./README.md) | [繁體中文 (香港)](./README.zh-HK.md) | **English**
+🌐 [简体中文](./README.md) · [繁體中文 (香港)](./README.zh-HK.md) · **English**
 
 # CairnOS Apps — Official Plugin Registry & Extensions for CairnOS AI Router
 
