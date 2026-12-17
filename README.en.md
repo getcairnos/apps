@@ -22,11 +22,11 @@
 
 ---
 
-## Philosophy: Microkernel Isolation + One-Click AI Custom Plugins
+## Philosophy: Lean Core + Per-Plugin Sandboxes + One-Click AI Custom Plugins
 
 **CairnOS Apps** is the official pure-white plugin registry and open extension ecosystem for **CairnOS AI Router OS**, eliminating the fragile plugin conflicts that crash traditional routers:
 
-- **Microkernel Isolation—Never Pollutes the Core OS**: Every plugin runs isolated from the core networking base with zero plugin conflicts. Both the App Store and Cairn AI Assistant ship as decoupled default core plugins—enabled out of the box with firmware-free hot updates, and freely toggleable on demand.
+- **Lean Core + Per-Plugin Sandboxes—Never Pollutes the Core OS**: Every plugin runs isolated from the core networking base with zero plugin conflicts. Both the App Store and Cairn AI Assistant ship as decoupled default core plugins—enabled out of the box with firmware-free hot updates, and freely toggleable on demand.
 - **One-Click AI Custom Plugin Generation**: Built on CairnOS's open plugin specification and standard interfaces, you can **have AI build custom plugins tailored to your exact needs in one click**—running independently, hot-updatable, and leaving the core OS untouched.
 - **Clean Uninstall (Zero Leftovers)**: Removing any plugin automatically cleans up its dedicated configs, temporary files, and background services with zero orphan processes.
 
