@@ -1,0 +1,48 @@
+<div align="center">
+
+[简体中文](./README.md) | [繁體中文 (香港)](./README.zh-HK.md) | **English**
+
+# CairnOS Apps — Official Plugin Registry & Extensions for CairnOS AI Router
+
+*Microkernel On-Demand Plugin Ecosystem for CairnOS*
+
+[![Registry](https://img.shields.io/badge/Registry-v1.0-2563eb)](registry.json)
+[![Schema](https://img.shields.io/badge/Docs-Registry%20Schema-0ea5e9)](docs/REGISTRY_SCHEMA.md)
+[![CairnOS](https://img.shields.io/badge/Ecosystem-CairnOS-10b981)](https://github.com/getcairnos)
+
+[Registry Index (registry.json)](registry.json) · [Registry Schema](docs/REGISTRY_SCHEMA.md) · [CairnOS Router OS](https://github.com/getcairnos/router/blob/main/README.en.md) · [Submit a Plugin](https://github.com/getcairnos/apps/issues/new/choose)
+
+</div>
+
+---
+
+## Philosophy: Clean Microkernel Core + On-Demand Extensions
+
+**CairnOS Apps** is the official pure-white plugin registry and extension ecosystem for **CairnOS AI Router OS**. Guided by our microkernel design principles:
+
+- **Minimal Factory Core**: Base router firmware ships only with the essential networking data plane, security perimeter, and standard host interfaces—no bloated pre-installed extras.
+- **Install On Demand**: Network diagnostic utilities, system tools, UI themes, and local network extensions are installed independently as needed.
+- **Clean Uninstall (Zero Leftovers)**: Removing a plugin automatically cleans up its dedicated configs, temporary files, and background services with zero orphan processes.
+
+## How the CairnOS App Registry Works
+
+The **App Store / Plugin Center** inside CairnOS WebUI fetches and verifies official packages using a transparent workflow:
+
+1. **Fetch Official Index**: Routers pull [`registry.json`](registry.json) (Schema v1.0) directly from this repository to discover available plugins, versions, and target architectures (`arm64` / `amd64` / `noarch`).
+2. **Mandatory SHA-256 Verification**: Every downloaded package is verified locally against the `sha256` digest in `registry.json`. Any mismatch aborts installation immediately.
+3. **Mirror Acceleration & Fallback**: The `mirrors` array allows faster regional downloads while seamlessly falling back to the canonical HTTPS `download_url` if a mirror is unreachable.
+
+## Repository Structure
+
+| Path | Description |
+| --- | --- |
+| [`registry.json`](registry.json) | Official CairnOS App Registry index (Schema v1.0, fetched directly by CairnOS routers) |
+| [`docs/REGISTRY_SCHEMA.md`](docs/REGISTRY_SCHEMA.md) | Field-by-field specification, pure-white example entry, SHA-256 verification, and mirror fallback rules |
+| [`.github/ISSUE_TEMPLATE/plugin_submission.md`](.github/ISSUE_TEMPLATE/plugin_submission.md) | Issue template for submitting pure-white plugins or requesting official extensions |
+
+## Submit a Plugin or Extension Request
+
+Community developers and users are welcome to submit neutral, compliant utilities, themes, or official extension ideas:
+
+- **Submit a plugin / request an extension**: Open an issue via **[GitHub Issues](https://github.com/getcairnos/apps/issues/new/choose)**.
+- **Report router OS or firmware issues**: Visit the main firmware repository at **[`getcairnos/router`](https://github.com/getcairnos/router/blob/main/README.en.md)**.
