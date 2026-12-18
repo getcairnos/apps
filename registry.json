@@ -3,21 +3,21 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-18T13:38:00Z",
+  "updated_at": "2026-12-18T14:36:39Z",
   "mirrors": [],
   "plugins": [
     {
       "id": "ai-service",
       "name": "AI 服务",
-      "version": "2.1.1",
+      "version": "2.1.2",
       "category": "system",
       "arch": "arm64",
       "min_cairnos_version": "1.0.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.1.1/ai-service-2.1.1-arm64.tar.gz",
-      "sha256": "86ff791c80e7d15793a7bf73b87b93faef9f51587025e7b46e631106bfc65b0b",
-      "size_bytes": 3872199,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.1.2/ai-service-2.1.2-arm64.tar.gz",
+      "sha256": "4b9f1d0a5de5820e3cf324950082ec1a0aa51372ca614093fb4b6a364c31a479",
+      "size_bytes": 3952490,
       "license": "MIT",
-      "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、智能路由、协议转译及统一 FinOps 账本于一体。",
+      "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发与 6 位配对码审批、智能路由、去重回放、会话粘性、协议转译及统一 FinOps 账本于一体。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
