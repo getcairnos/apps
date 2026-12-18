@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-18T12:06:00Z",
+  "updated_at": "2026-12-18T13:38:00Z",
   "mirrors": [],
   "plugins": [
     {
@@ -18,6 +18,20 @@
       "size_bytes": 3872199,
       "license": "MIT",
       "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、智能路由、协议转译及统一 FinOps 账本于一体。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-remote-lan",
+      "name": "异地组网",
+      "version": "1.3.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.3.0/native-remote-lan-1.3.0-arm64.tar.gz",
+      "sha256": "6ba44b04701ece8288532378e877868b2094898041f7ce0988c7cef9217518a3",
+      "size_bytes": 2853766,
+      "license": "MIT",
+      "description": "基于 EasyTier 加密隧道的异地组网与多出口转发插件，融合局域网子网共享与多出口节点自动发现、切换、容灾及本地回环 SOCKS5 出口转发能力。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
