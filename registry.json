@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T05:43:30Z",
+  "updated_at": "2026-12-19T05:52:00Z",
   "mirrors": [],
   "plugins": [
     {
@@ -186,6 +186,76 @@
       "size_bytes": 3158780,
       "license": "MIT",
       "description": "独立原创控制面板，集成开源 Tailscale 客户端（BSD-3-Clause 协议），支持扫码入网、Auth Key、自建 Headscale、子网路由、出口节点与 EasyTier 路由冲突护栏。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-dns-bench",
+      "name": "多上游域名解析比对台",
+      "version": "1.0.1",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-dns-bench-v1.0.1/native-dns-bench-1.0.1-arm64.tar.gz",
+      "sha256": "93199b46fd012f24f4ea5b23ed13349856c08ff59253183b7b6d4e25b5b30670",
+      "size_bytes": 3441563,
+      "license": "MIT",
+      "description": "纯 Go 标准库实现的多上游并发 DNS 解析延迟与结果一致性比对工具，支持 A/AAAA/CNAME/TXT 原始报文探测、异常网段告警及研发联调 hosts 映射方案导出。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-site-uptime",
+      "name": "关键服务可用性监控",
+      "version": "1.0.1",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-site-uptime-v1.0.1/native-site-uptime-1.0.1-arm64.tar.gz",
+      "sha256": "d2651c873f57a6e0cd7f0c7e7096b07f02a1d650437fc0b314160a66bb463392",
+      "size_bytes": 3636384,
+      "license": "MIT",
+      "description": "纯 Go 原生关键业务服务 HTTP/TCP 可用性与延迟监控工具：支持 60 次环形采样窗口、可用率与 P95 延迟统计及状态柱状图展示。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-ssl-watch",
+      "name": "业务域名与证书巡检",
+      "version": "1.0.1",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-ssl-watch-v1.0.1/native-ssl-watch-1.0.1-arm64.tar.gz",
+      "sha256": "2876516433e6f5d585d0798a8e360fa047b0fb98fdfb98fb5884869f7d07d9e4",
+      "size_bytes": 3634411,
+      "license": "MIT",
+      "description": "纯 Go 原生 HTTPS/TLS 域名证书到期与握手状态巡检工具：支持多域名监控、叶子证书解析、剩余天数预警与 Webhook 告警通知。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-lan-probe",
+      "name": "局域网带宽实测探针",
+      "version": "1.0.1",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-lan-probe-v1.0.1/native-lan-probe-1.0.1-arm64.tar.gz",
+      "sha256": "fa357743c3d54f7ee19202c68abe9d4fdf97258dc62e9f3beb8eed0d9ccef7f8",
+      "size_bytes": 3420102,
+      "license": "MIT",
+      "description": "纯 Go 原生局域网流式带宽与延迟抖动实测探针：支持下行流式测速、上行零拷贝接收测速、RTT/抖动采样与实时 SVG 波形图。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-dual-wan",
+      "name": "双线宽带健康与故障切换",
+      "version": "1.1.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-dual-wan-v1.1.0/native-dual-wan-1.1.0-arm64.tar.gz",
+      "sha256": "7e0063d12f5363e0f9844c454e449e8d0733d5b7ff7136b0cc27c709c84b73dd",
+      "size_bytes": 3667105,
+      "license": "MIT",
+      "description": "纯 Go 原生双线宽带健康拨测与迟滞状态切换引擎：支持主备热备、热插拔 USB 备线兼容、按接口真实拨测与路由切换、低延迟择优、冷却保护及 Webhook 回调。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
