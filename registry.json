@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T06:15:00Z",
+  "updated_at": "2026-12-19T06:22:00Z",
   "mirrors": [],
   "plugins": [
     {
@@ -37,13 +37,13 @@
     {
       "id": "cairn-tg-bot",
       "name": "Telegram AI 助手",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "category": "automation",
       "arch": "arm64",
       "min_cairnos_version": "1.0.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/cairn-tg-bot-v2.1.0/cairn-tg-bot-2.1.0-arm64.tar.gz",
-      "sha256": "b14d1eca7956e3caf3b07fa8f65e79887c95371df860866cc471ee3ee5d554d8",
-      "size_bytes": 3217509,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/cairn-tg-bot-v2.2.0/cairn-tg-bot-2.2.0-arm64.tar.gz",
+      "sha256": "dbd7f26e1e6b564b4b947c100cca3fef4d66578da4c8d779092e846c981c264c",
+      "size_bytes": 3217104,
       "license": "MIT",
       "description": "面向 Telegram 的轻量 AI 客服与群管助手：支持看图排障、知识库盲区日报、AI 语义反广告、云端 FAQ 同步及管理员远程大管家。",
       "homepage": "https://github.com/getcairnos/apps"
