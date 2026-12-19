@@ -199,7 +199,7 @@
       "sha256": "93199b46fd012f24f4ea5b23ed13349856c08ff59253183b7b6d4e25b5b30670",
       "size_bytes": 3441563,
       "license": "MIT",
-      "description": "纯 Go 标准库实现的多上游并发 DNS 解析延迟与结果一致性比对工具，支持 A/AAAA/CNAME/TXT 原始报文探测、异常网段告警及研发联调 hosts 映射方案导出。",
+      "description": "并发比对多个上游 DNS 的解析延迟与结果一致性，支持 A/AAAA/CNAME/TXT 探测、异常网段告警及联调 hosts 导出。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -213,7 +213,7 @@
       "sha256": "d2651c873f57a6e0cd7f0c7e7096b07f02a1d650437fc0b314160a66bb463392",
       "size_bytes": 3636384,
       "license": "MIT",
-      "description": "纯 Go 原生关键业务服务 HTTP/TCP 可用性与延迟监控工具：支持 60 次环形采样窗口、可用率与 P95 延迟统计及状态柱状图展示。",
+      "description": "持续拨测关键业务服务的 HTTP/TCP 可用性与响应延迟，提供可用率、P95 延迟统计与 60 次历史状态柱状图。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -227,7 +227,7 @@
       "sha256": "2876516433e6f5d585d0798a8e360fa047b0fb98fdfb98fb5884869f7d07d9e4",
       "size_bytes": 3634411,
       "license": "MIT",
-      "description": "纯 Go 原生 HTTPS/TLS 域名证书到期与握手状态巡检工具：支持多域名监控、叶子证书解析、剩余天数预警与 Webhook 告警通知。",
+      "description": "自动巡检 HTTPS/TLS 域名证书到期时间与握手状态，支持多域名监控、剩余天数预警与 Webhook 告警通知。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -241,7 +241,7 @@
       "sha256": "fa357743c3d54f7ee19202c68abe9d4fdf97258dc62e9f3beb8eed0d9ccef7f8",
       "size_bytes": 3420102,
       "license": "MIT",
-      "description": "纯 Go 原生局域网流式带宽与延迟抖动实测探针：支持下行流式测速、上行零拷贝接收测速、RTT/抖动采样与实时 SVG 波形图。",
+      "description": "实测局域网内上下行吞吐带宽与延迟抖动，支持实时波形图展示，快速排查内网网线、交换机或 Wi-Fi 瓶颈。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -255,7 +255,7 @@
       "sha256": "7e0063d12f5363e0f9844c454e449e8d0733d5b7ff7136b0cc27c709c84b73dd",
       "size_bytes": 3667105,
       "license": "MIT",
-      "description": "纯 Go 原生双线宽带健康拨测与迟滞状态切换引擎：支持主备热备、热插拔 USB 备线兼容、按接口真实拨测与路由切换、低延迟择优、冷却保护及 Webhook 回调。",
+      "description": "实时拨测双线宽带健康度，支持主备热备、USB 手机备线热插拔、低延迟择优、防抖冷却保护与 Webhook 故障通知。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -269,7 +269,7 @@
       "sha256": "8daf3939086de383c0edce90812b4abd4d94a776b6e43a80e934477d994580bc",
       "size_bytes": 3671890,
       "license": "MIT",
-      "description": "纯 Go 原生内网 HTTP 反向代理门面管理器：支持子路径或域名映射、HTTP Basic 访问密钥保护、上游连通性探测与近期 50 条请求统计。",
+      "description": "将内网 Web 服务按子路径或域名安全映射发布，支持访问密码保护、上游连通性检测与近期请求统计。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -297,7 +297,7 @@
       "sha256": "369dc2f1681c547e79320f63504086853d16f91821f3aeefcee53c278be705be",
       "size_bytes": 3568353,
       "license": "MIT",
-      "description": "纯 Go 标准库实现的安全目录定时 .tar.gz 快照归档、份数轮转清理与 SHA-256 完整性校验插件，适用于外接存储与数据目录定期备份。",
+      "description": "定时将指定数据目录或外接存储打包为 .tar.gz 快照归档，支持份数自动轮转清理与 SHA-256 完整性校验。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -311,7 +311,7 @@
       "sha256": "db62b5cb53ae298214c5434a327457b5ae333ada2b1e6ae2dfcfcbb165c74219",
       "size_bytes": 3630211,
       "license": "MIT",
-      "description": "纯 Go 原生多通道告警通知桥接器：支持通用 JSON Webhook、企业微信、飞书、钉钉、Bark 与 Telegram，支持 HMAC-SHA256 加签与投递历史审计。",
+      "description": "统一聚合转发系统与业务告警至企业微信、飞书、钉钉、Bark、Telegram 或通用 Webhook，支持加签与投递记录审计。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -325,7 +325,7 @@
       "sha256": "0c67f3455d8421abafa75390bfb1e925ea7027260009ee4990f74465e36dc2b1",
       "size_bytes": 3642359,
       "license": "MIT",
-      "description": "纯 Go 原生低功耗 HTTP/Webhook 定时任务编排引擎：支持按分钟周期或每日固定时刻触发业务日报、数据同步与服务心跳，内置执行历史环形缓冲记录。",
+      "description": "低功耗 HTTP/Webhook 定时任务编排工具，支持按周期或每日固定时刻触发业务日报、数据同步与服务心跳并保留执行历史。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -339,7 +339,7 @@
       "sha256": "40a65a7a34bc16fe81284158695afb7c8d40e18687a91d98224d1f5f573577bf",
       "size_bytes": 3142392,
       "license": "MIT",
-      "description": "纯 Go 标准库零依赖网络诊断压测实验室，集成 STUN NAT 分型探测、LAN/HTTP 多段吞吐基准测试、4 路并发静默空闲保活耐力探测、单设备连接抓拍及出口一致性存证。",
+      "description": "一站式网络诊断与压测工具，集成 NAT 类型探测、内网吞吐测速、多路空闲保活耐力测试、单设备连接抓拍及出口一致性核验。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -353,7 +353,7 @@
       "sha256": "9e70f9f0cca8d2d1bab75c0a856db006c260ae3e37af3bb81dded629c04e030e",
       "size_bytes": 3640467,
       "license": "MIT",
-      "description": "纯 Go 原生动态域名同步工具：支持 IPv4/IPv6 公网探测、Cloudflare API v4、AliDNS 及通用 Webhook 自动更新，仅监听本地回环控制台端口。",
+      "description": "自动探测公网 IPv4/IPv6 变化并同步更新 Cloudflare、阿里云 DNS 或通用 Webhook 记录，轻松保持域名解析可用。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -367,7 +367,7 @@
       "sha256": "883c7d52410ea729278f7e14fc73818e9da50928e01d6d48f802dcff23ad0dd1",
       "size_bytes": 3424641,
       "license": "MIT",
-      "description": "纯 Go 原生局域网 Wake-on-LAN 远程唤醒控制台：支持构造标准 102 字节 Magic Packet UDP 广播、设备清单持久化与快速唤醒。",
+      "description": "在局域网内一键发送 Wake-on-LAN 唤醒包远程开机，支持保存常用主机列表与快速唤醒。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -381,7 +381,7 @@
       "sha256": "dc23a38eb645b3a10ed70ec6e8482580b05dc3dab7374775b8b86be79300bdb7",
       "size_bytes": 3439226,
       "license": "MIT",
-      "description": "纯 Go 原生局域网跨设备文本、代码、配置与链接安全共享面板：支持阅后即焚、TTL 自动过期清理与加盐哈希访问 PIN 码保护（错误次数限流）。",
+      "description": "局域网多设备安全共享文本、代码与链接，支持阅后即焚、定时自动过期与 PIN 码访问保护。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -395,7 +395,7 @@
       "sha256": "b817fc64a1e3f2cb30146a928ddfac14c26201a4cddc845cdca01bae09f0671d",
       "size_bytes": 3460480,
       "license": "MIT",
-      "description": "纯 Go 原生局域网文件拖拽速传与 6 位取件码临时分享工具：严格沙箱化限定存储子目录，流式上传低内存占用。",
+      "description": "局域网内跨设备网页拖拽快传文件，支持 6 位取件码临时分享，流式传输省内存且严格限定隔离目录。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -409,7 +409,7 @@
       "sha256": "f4a8aee21037ae789a87a693cf7749ce92778d3affe26f2be8e494ef5e129e10",
       "size_bytes": 3653329,
       "license": "MIT",
-      "description": "纯 Go 原生多模型 API 接口连通与延迟巡检面板：支持 OpenAI 兼容、Anthropic、Gemini 等服务端点，密钥本地 AES-256-GCM 加密存储与并发可用性探测。",
+      "description": "实时巡检 OpenAI、Anthropic、Gemini 等多模型 API 连通性与响应延迟，密钥本地加密存储，异常一目了然。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -423,7 +423,7 @@
       "sha256": "bf5dc7c14dba0f8d2bd8028cfb6ea29ffdf7df3730e3a04f26f434247b0efd32",
       "size_bytes": 3113454,
       "license": "MIT",
-      "description": "纯 Go 标准库零依赖商旅网络与机身外设扩展，集成商旅三模 WAN 优先级与双线自动容灾、3 分钟酒店认证门户纯内存安全放行窗口、移动热点省流与流量暴涨告警、以及物理拨片与夜间自动熄灯控制。",
+      "description": "专为商旅出行打造的便携网络与外设扩展：支持多模上网优先级与双线容灾、酒店认证页临时放行、热点省流提醒及机身拨片/夜间熄灯控制。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
