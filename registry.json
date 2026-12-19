@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T04:19:23Z",
+  "updated_at": "2026-12-19T05:18:00Z",
   "mirrors": [],
   "plugins": [
     {
@@ -32,6 +32,20 @@
       "size_bytes": 2853766,
       "license": "MIT",
       "description": "基于 EasyTier 加密隧道的异地组网与多出口转发插件，融合局域网子网共享与多出口节点自动发现、切换、容灾及本地回环 SOCKS5 出口转发能力。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "cairn-tg-bot",
+      "name": "Telegram AI 助手",
+      "version": "2.0.0",
+      "category": "automation",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/cairn-tg-bot-v2.0.0/cairn-tg-bot-2.0.0-arm64.tar.gz",
+      "sha256": "37227b870daa5cbfcf7ef3561b0a1d8901b8bf1dcf81cac5a123ecfc9731f07e",
+      "size_bytes": 3174250,
+      "license": "MIT",
+      "description": "面向 Telegram 私聊、社群与频道的轻量智能客服与群管助手：支持 AI 问答、备选模型兜底、简繁英自适应、防广告入群验证及知识库同步。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
