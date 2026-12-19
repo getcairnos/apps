@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T06:00:00Z",
+  "updated_at": "2026-12-19T06:15:00Z",
   "mirrors": [],
   "plugins": [
     {
@@ -256,6 +256,76 @@
       "size_bytes": 3667105,
       "license": "MIT",
       "description": "纯 Go 原生双线宽带健康拨测与迟滞状态切换引擎：支持主备热备、热插拔 USB 备线兼容、按接口真实拨测与路由切换、低延迟择优、冷却保护及 Webhook 回调。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-reverse-proxy",
+      "name": "内网服务反向代理门面",
+      "version": "1.0.1",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-reverse-proxy-v1.0.1/native-reverse-proxy-1.0.1-arm64.tar.gz",
+      "sha256": "8daf3939086de383c0edce90812b4abd4d94a776b6e43a80e934477d994580bc",
+      "size_bytes": 3671890,
+      "license": "MIT",
+      "description": "纯 Go 原生内网 HTTP 反向代理门面管理器：支持子路径或域名映射、HTTP Basic 访问密钥保护、上游连通性探测与近期 50 条请求统计。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-usb-tether",
+      "name": "手机 USB 共享网络",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-usb-tether-v1.0.0/native-usb-tether-1.0.0-arm64.tar.gz",
+      "sha256": "d2fc929d9cbd4774dd4c35339f0ad67c55a5777f86f3f6f7ee5d6e927979ae2a",
+      "size_bytes": 3670246,
+      "license": "MIT",
+      "description": "按需自动安装安卓/iPhone USB 共享驱动，实时识别手机接入与热点状态，托管防抢主线的 usbwan 备用接口，并快速联动双线容灾实现故障自动切换。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-backup-sync",
+      "name": "目录定时快照归档助手",
+      "version": "1.0.1",
+      "category": "system",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-backup-sync-v1.0.1/native-backup-sync-1.0.1-arm64.tar.gz",
+      "sha256": "369dc2f1681c547e79320f63504086853d16f91821f3aeefcee53c278be705be",
+      "size_bytes": 3568353,
+      "license": "MIT",
+      "description": "纯 Go 标准库实现的安全目录定时 .tar.gz 快照归档、份数轮转清理与 SHA-256 完整性校验插件，适用于外接存储与数据目录定期备份。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-alert-relay",
+      "name": "告警通知 Webhook 桥接",
+      "version": "1.0.1",
+      "category": "automation",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-alert-relay-v1.0.1/native-alert-relay-1.0.1-arm64.tar.gz",
+      "sha256": "db62b5cb53ae298214c5434a327457b5ae333ada2b1e6ae2dfcfcbb165c74219",
+      "size_bytes": 3630211,
+      "license": "MIT",
+      "description": "纯 Go 原生多通道告警通知桥接器：支持通用 JSON Webhook、企业微信、飞书、钉钉、Bark 与 Telegram，支持 HMAC-SHA256 加签与投递历史审计。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-cron-webhook",
+      "name": "业务云定时请求编排器",
+      "version": "1.0.1",
+      "category": "automation",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-cron-webhook-v1.0.1/native-cron-webhook-1.0.1-arm64.tar.gz",
+      "sha256": "0c67f3455d8421abafa75390bfb1e925ea7027260009ee4990f74465e36dc2b1",
+      "size_bytes": 3642359,
+      "license": "MIT",
+      "description": "纯 Go 原生低功耗 HTTP/Webhook 定时任务编排引擎：支持按分钟周期或每日固定时刻触发业务日报、数据同步与服务心跳，内置执行历史环形缓冲记录。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
