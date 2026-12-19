@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-19T09:00:00Z",
+  "endpoints": {
+    "primary_feed_url": "https://raw.githubusercontent.com/getcairnos/apps/main/core-plugins/manifest.json",
+    "fallback_feed_url": "https://cdn.jsdelivr.net/gh/getcairnos/apps@main/core-plugins/manifest.json"
+  },
+  "plugins": [
+    {
+      "id": "app-market",
+      "version": "1.0.1",
+      "min_core_version": "0.9.0",
+      "filename": "app-market-1.0.1.tar.gz",
+      "sha256": "f53d82db2f75d102511f17fd2b94dcb88a08c9fe6419cac24525af34915d7d44",
+      "size_bytes": 109297,
+      "summary": "Signed hot-update v1.0.1 for app-market and ai-assistant",
+      "released_at": "2026-12-19T09:00:00Z"
+    },
+    {
+      "id": "ai-assistant",
+      "version": "1.0.1",
+      "min_core_version": "0.9.0",
+      "filename": "ai-assistant-1.0.1.tar.gz",
+      "sha256": "d7ce96bd266ae2193846a5f14e810cc2e5b6f48db471c9181527ec0d85015acd",
+      "size_bytes": 99586,
+      "summary": "Signed hot-update v1.0.1 for app-market and ai-assistant",
+      "released_at": "2026-12-19T09:00:00Z"
+    }
+  ]
+}
