@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T05:18:40Z",
+  "updated_at": "2026-12-19T05:43:30Z",
   "mirrors": [],
   "plugins": [
     {
@@ -116,6 +116,76 @@
       "size_bytes": 3075358,
       "license": "MIT",
       "description": "独立原创 ZeroTier 异地组网控制面板，支持多 Network ID 管理、私有 Moon/Planet 指引、链路体检及 EasyTier/Tailscale 路由防冲突护栏。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-host-traffic",
+      "name": "主机流量统计",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-host-traffic-v1.0.0/native-host-traffic-1.0.0-arm64.tar.gz",
+      "sha256": "3f17f80d23d295633c6207839cce4ba564d5b115a16868fe3abe4ce548083ce7",
+      "size_bytes": 3073068,
+      "license": "MIT",
+      "description": "护盘低开销内存聚合统计局域网主机实时速率与今日/7天/30天累计流量，支持协议分类占比、趋势图、异常上传提醒与 AI 大管家查询。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-subnet-scan",
+      "name": "网段设备扫描",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-subnet-scan-v1.0.0/native-subnet-scan-1.0.0-arm64.tar.gz",
+      "sha256": "3ab24030151769011f2892125326614d3dbe065e285a6b53d0cec2de47532b3d",
+      "size_bytes": 3120208,
+      "license": "MIT",
+      "description": "按需主动扫描私有局域网 CIDR 网段，识别在线、未响应与离线设备、MAC 厂商及常见管理端口。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-upstream-direct",
+      "name": "光猫与 AP 直连",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-upstream-direct-v1.0.0/native-upstream-direct-1.0.0-arm64.tar.gz",
+      "sha256": "e01c7514fe2b415f5166ef43f658dae1b2b718945c402950e5b71e8ae0889229",
+      "size_bytes": 3044874,
+      "license": "MIT",
+      "description": "自动识别 WAN 底层物理网口并挂载无网关、无 DNS 的安全静态别名接口与地址转换，支持 PPPoE 桥接光猫与跨网段 AP 后台直连访问，卸载自动清理零残留。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-ai-patrol",
+      "name": "AI 定时巡检",
+      "version": "1.0.0",
+      "category": "automation",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-ai-patrol-v1.0.0/native-ai-patrol-1.0.0-arm64.tar.gz",
+      "sha256": "fbf89d19a1fee240f82fff8b6b5168567d50cc440390eda0f22e2b710818e3df",
+      "size_bytes": 3104333,
+      "license": "MIT",
+      "description": "7x24 定时巡检外网连通性、关键主机可达性、局域网设备变化与系统健康水位，并通过飞书、企业微信、钉钉、Telegram 或通用 Webhook 推送白盒告警与恢复通知。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-tailscale",
+      "name": "Tailscale 异地组网",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-tailscale-v1.0.0/native-tailscale-1.0.0-arm64.tar.gz",
+      "sha256": "f860f050ed87bed7145a1db888c08c278ded9c434eab648a9352306ec803834e",
+      "size_bytes": 3158780,
+      "license": "MIT",
+      "description": "独立原创控制面板，集成开源 Tailscale 客户端（BSD-3-Clause 协议），支持扫码入网、Auth Key、自建 Headscale、子网路由、出口节点与 EasyTier 路由冲突护栏。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
