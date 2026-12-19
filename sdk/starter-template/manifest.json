@@ -1,0 +1,36 @@
+{
+  "host_api": 1,
+  "id": "hello-cairn-plugin",
+  "name": {
+    "zh-CN": "成蹊插件脚手架",
+    "zh-HK": "成蹊插件腳手架",
+    "en": "Hello Cairn Plugin"
+  },
+  "version": "1.0.0",
+  "min_cairnos_version": "0.9.0",
+  "category": "utility",
+  "license": "MIT",
+  "description": "最小可编译纯白 Go 插件脚手架：内置 127.0.0.1 /health 健康探针、双主题 /ui 页面与原子状态写入示例。",
+  "author": "CairnOS Community",
+  "homepage": "https://github.com/getcairnos/apps/tree/main/sdk/starter-template",
+  "arch": "arm64",
+  "run": {
+    "entry": "bin/hello-cairn-plugin",
+    "reload": "restart",
+    "health": {
+      "type": "http",
+      "path": "/health",
+      "port": 19190
+    }
+  },
+  "permissions": [
+    {
+      "id": "storage.plugin.rw",
+      "reason": "在插件专属目录保存最小配置与运行状态示例数据"
+    }
+  ],
+  "resources": {
+    "memory_mb": 24
+  },
+  "ui": "schema.json"
+}

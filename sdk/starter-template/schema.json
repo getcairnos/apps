@@ -1,0 +1,68 @@
+{
+  "host_api": 1,
+  "status_cards": [
+    {
+      "key": "service_state",
+      "label": {
+        "zh-CN": "运行状态",
+        "zh-HK": "運行狀態",
+        "en": "Service State"
+      }
+    },
+    {
+      "key": "started_at",
+      "label": {
+        "zh-CN": "启动时间",
+        "zh-HK": "啟動時間",
+        "en": "Started At"
+      }
+    }
+  ],
+  "table": {
+    "title": {
+      "zh-CN": "运行事件",
+      "zh-HK": "運行事件",
+      "en": "Runtime Events"
+    },
+    "data_key": "items",
+    "columns": [
+      {
+        "key": "time",
+        "label": {
+          "zh-CN": "时间",
+          "zh-HK": "時間",
+          "en": "Time"
+        },
+        "width": "20%"
+      },
+      {
+        "key": "event",
+        "label": {
+          "zh-CN": "事件",
+          "zh-HK": "事件",
+          "en": "Event"
+        },
+        "width": "20%"
+      },
+      {
+        "key": "status",
+        "label": {
+          "zh-CN": "状态",
+          "zh-HK": "狀態",
+          "en": "Status"
+        },
+        "width": "15%"
+      },
+      {
+        "key": "message",
+        "label": {
+          "zh-CN": "说明",
+          "zh-HK": "說明",
+          "en": "Message"
+        },
+        "width": "45%"
+      }
+    ]
+  },
+  "show_logs": true
+}

@@ -1,0 +1,354 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/getcairnos/apps/main/sdk/manifest.schema.json",
+  "title": "CairnOS Plugin Manifest (host_api: 1)",
+  "description": "Strict JSON Schema (Draft 2020-12) for CairnOS Plugin Protocol v1 manifest.json. Covers all fields used by official CairnOS plugins, event-driven handlers (on/schedule), optional resident foreground processes (run), minimum CairnOS version compatibility (0.9.0+), target architecture, memory limits, and whitelisted permissions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "host_api",
+    "id",
+    "name",
+    "version",
+    "description",
+    "arch",
+    "permissions",
+    "resources",
+    "ui"
+  ],
+  "properties": {
+    "host_api": {
+      "description": "Plugin host protocol level. Fixed integer 1, decoupled from firmware release versions.",
+      "const": 1
+    },
+    "id": {
+      "description": "Globally unique plugin identifier (lowercase letters, digits, hyphens; 3-32 chars). Prefix 'official-' is reserved for verified official plugins.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,31}$"
+    },
+    "name": {
+      "description": "Display name: either a plain string or an i18n object with zh-CN (required) and optional zh-HK / en.",
+      "$ref": "#/$defs/i18n_name"
+    },
+    "short_label": {
+      "description": "Optional compact sidebar/navigation label (up to 16 characters).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16
+    },
+    "short_order": {
+      "description": "Optional navigation sort weight when pinned to the sidebar.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999
+    },
+    "version": {
+      "description": "Semantic version MAJOR.MINOR.PATCH (e.g. 1.0.0).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "min_cairnos_version": {
+      "description": "Minimum CairnOS firmware version required (SemVer 0.9.0+, optional -prerelease suffix, e.g. 0.9.0 or 0.9.3-preview1).",
+      "type": "string",
+      "pattern": "^(0\\.(9|[1-9][0-9]+)\\.(0|[1-9][0-9]*)|[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))(-[0-9A-Za-z.-]+)?$"
+    },
+    "min_core_version": {
+      "description": "Optional host core compatibility alias for minimum firmware version (SemVer MAJOR.MINOR.PATCH with optional -prerelease).",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "category": {
+      "description": "Optional marketplace category aligned with registry.json.",
+      "enum": [
+        "system",
+        "network",
+        "diagnostics",
+        "storage",
+        "automation",
+        "security",
+        "theme",
+        "utility"
+      ]
+    },
+    "license": {
+      "description": "Optional SPDX license identifier (e.g. MIT, Apache-2.0, BSD-3-Clause).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "description": "Concise plugin summary (1 to 120 characters).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "author": {
+      "description": "Author or maintainer name (up to 64 characters).",
+      "type": "string",
+      "maxLength": 64,
+      "default": ""
+    },
+    "homepage": {
+      "description": "Public HTTPS URL for documentation or source repository.",
+      "type": "string",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 200
+    },
+    "arch": {
+      "description": "Target CPU architecture: 'any' or 'noarch' for pure POSIX shell plugins; 'arm64' or 'amd64' for statically linked binaries. Binary entries MUST NOT declare 'any' or 'noarch'.",
+      "enum": ["any", "noarch", "arm64", "amd64"]
+    },
+    "run": {
+      "$ref": "#/$defs/run"
+    },
+    "on": {
+      "description": "Event handlers mapping host event names to package-relative scripts under bin/. Each handler runs as a short-lived task (max 30 s) with PLUGIN_EVENT_* environment variables.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "system.boot_complete",
+          "wan.up",
+          "wan.down",
+          "wan.ip_changed",
+          "device.online",
+          "device.offline",
+          "config.changed",
+          "storage.low",
+          "plugin.breaker_tripped",
+          "schedule.tick"
+        ]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/package_path"
+      }
+    },
+    "schedule": {
+      "description": "Declarative periodic timer that triggers schedule.tick. Required if and only if 'on' declares 'schedule.tick'.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["every_sec"],
+      "properties": {
+        "every_sec": {
+          "description": "Interval in seconds between ticks (60 to 86400). No cron expressions.",
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 86400
+        }
+      }
+    },
+    "permissions": {
+      "description": "Whitelisted Host API permissions requested by this plugin. Each permission id may appear at most once and must include a human-readable reason displayed in the install dialog.",
+      "type": "array",
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/permission"
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory_mb"],
+      "properties": {
+        "memory_mb": {
+          "description": "Memory limit in MB (shell >= 8, static binary >= 24, max 256). Host may clamp according to hardware tier.",
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 256
+        }
+      }
+    },
+    "ui": {
+      "description": "Declarative UI definition file at package root. Always 'schema.json'.",
+      "const": "schema.json"
+    }
+  },
+  "allOf": [
+    {
+      "description": "A plugin must declare event handlers (on), a resident foreground entry (run), or both.",
+      "anyOf": [
+        { "required": ["on"] },
+        { "required": ["run"] }
+      ]
+    },
+    {
+      "description": "Declaring on['schedule.tick'] requires schedule.",
+      "if": {
+        "required": ["on"],
+        "properties": {
+          "on": { "required": ["schedule.tick"] }
+        }
+      },
+      "then": {
+        "required": ["schedule"]
+      }
+    },
+    {
+      "description": "Declaring schedule requires on['schedule.tick'].",
+      "if": {
+        "required": ["schedule"]
+      },
+      "then": {
+        "required": ["on"],
+        "properties": {
+          "on": { "required": ["schedule.tick"] }
+        }
+      }
+    },
+    {
+      "description": "A binary event handler (path not ending in .sh) requires a compiled arch (arm64/amd64) and at least 24 MB memory.",
+      "if": {
+        "required": ["on"],
+        "properties": {
+          "on": {
+            "not": {
+              "additionalProperties": { "pattern": "\\.sh$" }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "arch": { "enum": ["arm64", "amd64"] },
+          "resources": {
+            "properties": {
+              "memory_mb": { "minimum": 24 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "A binary resident entry (run.entry not ending in .sh) requires a compiled arch (arm64/amd64) and at least 24 MB memory.",
+      "if": {
+        "required": ["run"],
+        "properties": {
+          "run": {
+            "required": ["entry"],
+            "properties": {
+              "entry": { "not": { "pattern": "\\.sh$" } }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "arch": { "enum": ["arm64", "amd64"] },
+          "resources": {
+            "properties": {
+              "memory_mb": { "minimum": 24 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "package_path": {
+      "description": "Relative path inside bin/, one level deep, no directory traversal.",
+      "type": "string",
+      "pattern": "^bin/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "short_text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+    },
+    "i18n_name": {
+      "oneOf": [
+        { "$ref": "#/$defs/short_text" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["zh-CN"],
+          "properties": {
+            "zh-CN": { "$ref": "#/$defs/short_text" },
+            "zh-HK": { "$ref": "#/$defs/short_text" },
+            "en": { "$ref": "#/$defs/short_text" }
+          }
+        }
+      ]
+    },
+    "run": {
+      "description": "Optional resident foreground process managed by the host (SIGTERM to process group, SIGKILL after 3 s; stdout/stderr captured).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry"],
+      "properties": {
+        "entry": {
+          "description": "Foreground entry under bin/ (e.g. bin/run.sh or bin/my-plugin).",
+          "$ref": "#/$defs/package_path"
+        },
+        "reload": {
+          "description": "Action when user saves plugin configuration: 'restart' (default) or 'sighup'.",
+          "enum": ["restart", "sighup"],
+          "default": "restart"
+        },
+        "health": {
+          "$ref": "#/$defs/health"
+        },
+        "uninstall": {
+          "description": "Optional cleanup script under bin/ run as plugin uid (30 s timeout) before ledger cleanup.",
+          "$ref": "#/$defs/package_path"
+        }
+      }
+    },
+    "health": {
+      "description": "Liveness probe. Defaults to process check; HTTP probe targets 127.0.0.1 only.",
+      "default": { "type": "process" },
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "process" }
+          }
+        },
+        {
+          "description": "Loopback-only HTTP health probe on 127.0.0.1:<port><path>. Plugins never expose LAN/WAN listening ports.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "path", "port"],
+          "properties": {
+            "type": { "const": "http" },
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9/_.-]{0,63}$"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 65535
+            }
+          }
+        }
+      ]
+    },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reason"],
+      "properties": {
+        "id": {
+          "description": "Official CairnOS v1 permission whitelist.",
+          "enum": [
+            "sys.metrics.read",
+            "net.lan.read",
+            "net.wan.read",
+            "net.upstream.direct",
+            "storage.plugin.rw",
+            "notify.send"
+          ]
+        },
+        "reason": {
+          "description": "Human-readable explanation shown verbatim to the user in the install confirmation dialog.",
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 80
+        }
+      }
+    }
+  }
+}
