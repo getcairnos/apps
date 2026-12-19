@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-19T05:18:00Z",
+  "updated_at": "2026-12-19T05:18:40Z",
   "mirrors": [],
   "plugins": [
     {
@@ -46,6 +46,76 @@
       "size_bytes": 3174250,
       "license": "MIT",
       "description": "面向 Telegram 私聊、社群与频道的轻量智能客服与群管助手：支持 AI 问答、备选模型兜底、简繁英自适应、防广告入群验证及知识库同步。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-ddns",
+      "name": "DDNS 动态域名",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-ddns-v1.0.0/native-ddns-1.0.0-arm64.tar.gz",
+      "sha256": "78ef694ac9c348f02f6b08925eda04a912b16cf6325d7dec349b661df61d6b07",
+      "size_bytes": 3074820,
+      "license": "MIT",
+      "description": "支持 Cloudflare、阿里云 DNS、腾讯云 DNSPod 与通用 HTTPS Webhook 的双栈动态域名更新服务，仅在公网 IP 变化时触发更新并保留最近 50 条更新日志。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-speedtest",
+      "name": "局域网与宽带测速",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-speedtest-v1.0.0/native-speedtest-1.0.0-arm64.tar.gz",
+      "sha256": "a60144a578634ed57dff0902b53e02923415be296689ab78786addd802912f4d",
+      "size_bytes": 3065326,
+      "license": "MIT",
+      "description": "纯本地内网千兆与 2.5G 极速测速、物理网口协商速率检测（快速发现网线掉百兆或半双工）与多节点外网宽带延迟连通快测，护盘低频保存最近 30 条测速历史并同步状态摘要。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-wol",
+      "name": "网络唤醒",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-wol-v1.0.0/native-wol-1.0.0-arm64.tar.gz",
+      "sha256": "7b44d28d86ca268c26e6f36b87aae103767aaf0fbcb3334594df9d75bb85b01d",
+      "size_bytes": 3031741,
+      "license": "MIT",
+      "description": "自动同步局域网统一设备档案并发送标准 Wake-on-LAN 魔术包唤醒指定主机，支持离线目标管理、状态回查、历史记录与 AI 助手语音/文本唤醒。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-frpc",
+      "name": "frpc 内网穿透",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-frpc-v1.0.0/native-frpc-1.0.0-arm64.tar.gz",
+      "sha256": "85bf2bee8d0ec6f36879bf67de63a345f6fbb1f56e13af0a3ce171cb507ddd92",
+      "size_bytes": 3144498,
+      "license": "MIT",
+      "description": "独立原创的 frpc 内网穿透可视化控制面板，支持服务端参数配置、TCP/UDP/HTTP/HTTPS/STCP 规则管理、标准 frpc.toml 自动生成与预览、内核二进制探测、进程托管与状态同步。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-zerotier",
+      "name": "ZeroTier 异地组网",
+      "version": "1.0.0",
+      "category": "network",
+      "arch": "arm64",
+      "min_cairnos_version": "1.0.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-zerotier-v1.0.0/native-zerotier-1.0.0-arm64.tar.gz",
+      "sha256": "a58e61ce3924d0ef5a17c99b26789c2b1d5e8aac0f516c8d3976d03f1976eaaa",
+      "size_bytes": 3075358,
+      "license": "MIT",
+      "description": "独立原创 ZeroTier 异地组网控制面板，支持多 Network ID 管理、私有 Moon/Planet 指引、链路体检及 EasyTier/Tailscale 路由防冲突护栏。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
