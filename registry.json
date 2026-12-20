@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-20T06:22:01Z",
+  "updated_at": "2026-12-20T06:37:54Z",
   "mirrors": [],
   "plugins": [
     {
@@ -23,15 +23,15 @@
     {
       "id": "native-remote-lan",
       "name": "异地组网",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "category": "network",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.3.0/native-remote-lan-1.3.0-arm64.tar.gz",
-      "sha256": "6ba44b04701ece8288532378e877868b2094898041f7ce0988c7cef9217518a3",
-      "size_bytes": 2853766,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.0/native-remote-lan-1.4.0-arm64.tar.gz",
+      "sha256": "f2e81caf3fe09a2ac5d74d094e75863dd38ca2865979d80551b16754e8f73cb2",
+      "size_bytes": 3758171,
       "license": "MIT",
-      "description": "基于 EasyTier 加密隧道的异地组网与多出口转发插件，融合局域网子网共享与多出口节点自动发现、切换、容灾及本地回环 SOCKS5 出口转发能力。",
+      "description": "基于纯 Go WireGuard 协议的异地组网与内网互联插件，支持中心/分支/双路由配对、X25519 密钥与扫码签发、多中继延迟拨测切换、访问控制 ACL 及白盒快照撤回。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -45,7 +45,7 @@
       "sha256": "381c73a31771a468de036eee989e619d4492e8c2319b2896ce64646fa25b735e",
       "size_bytes": 3303512,
       "license": "MIT",
-      "description": "面向 Telegram 的轻量 AI 客服与群管助手：支持多图相册与短视频排障、大图等比缩放、HTML 运维状态卡与快捷按钮、知识库盲区日报、AI 语义反广告、云端 FAQ 同步及远程大管家。",
+      "description": "面向 Telegram 的轻量 AI 客服与群管助手：支持多图相册与短视频排障、大图等比缩放、HTML 运维状态卡与快捷按钮、知识库盲区日报、AI 语义反垃圾/防诈骗、云端 FAQ 同步及远程大管家。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -115,7 +115,7 @@
       "sha256": "456b9f1188c5607d3b38008e2b3020d39713164c1f1d89c43958c0426b7c5d59",
       "size_bytes": 3125069,
       "license": "MIT",
-      "description": "独立原创 ZeroTier 异地组网控制面板，支持多 Network ID 管理、私有 Moon/Planet 指引、链路体检及 EasyTier/Tailscale 路由防冲突护栏。",
+      "description": "独立第三方控制面板（非 ZeroTier 官方），不含客户端二进制，客户端需用户按需安装并遵守上游 BSL 1.1 等协议；支持多 Network ID 管理、私有 Moon/Planet 指引、链路体检及多组网路由防冲突护栏。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -185,7 +185,7 @@
       "sha256": "8de0b1a77d98c1d9ce101032db36de8576a6c4063d4c49c4410f998412a2c026",
       "size_bytes": 3185161,
       "license": "MIT",
-      "description": "独立原创控制面板，集成开源 Tailscale 客户端（BSD-3-Clause 协议），支持扫码入网、Auth Key、自建 Headscale、子网路由、出口节点与 EasyTier 路由冲突护栏。",
+      "description": "独立第三方控制面板（非 Tailscale 官方），不含客户端二进制，适配开源 Tailscale（BSD-3-Clause 协议）与自建 Headscale，支持扫码入网、Auth Key、子网路由及多组网路由防冲突护栏。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -228,20 +228,6 @@
       "size_bytes": 3658244,
       "license": "MIT",
       "description": "自动巡检 HTTPS/TLS 域名证书到期时间与握手状态，支持多域名监控、剩余天数预警与 Webhook 告警通知。",
-      "homepage": "https://github.com/getcairnos/apps"
-    },
-    {
-      "id": "native-lan-probe",
-      "name": "局域网带宽实测探针",
-      "version": "1.0.2",
-      "category": "network",
-      "arch": "arm64",
-      "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-lan-probe-v1.0.2/native-lan-probe-1.0.2-arm64.tar.gz",
-      "sha256": "1dc2ed5abdb9ab0ccb5dce1fc39338e9e68668ba844a139e435e58bf5ddde25a",
-      "size_bytes": 3442009,
-      "license": "MIT",
-      "description": "实测局域网内上下行吞吐带宽与延迟抖动，支持实时波形图展示，快速排查内网网线、交换机或 Wi-Fi 瓶颈。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -343,34 +329,6 @@
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
-      "id": "native-ddns-sync",
-      "name": "智能动态域名同步",
-      "version": "1.0.2",
-      "category": "network",
-      "arch": "arm64",
-      "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-ddns-sync-v1.0.2/native-ddns-sync-1.0.2-arm64.tar.gz",
-      "sha256": "543d778e65511b0791221b1ef92430e2e8e92ad2dcfba47bdcd3666f9dff00ec",
-      "size_bytes": 3665008,
-      "license": "MIT",
-      "description": "自动探测公网 IPv4/IPv6 变化并同步更新 Cloudflare、阿里云 DNS 或通用 Webhook 记录，轻松保持域名解析可用。",
-      "homepage": "https://github.com/getcairnos/apps"
-    },
-    {
-      "id": "native-wol-hub",
-      "name": "局域网远程开机助手",
-      "version": "1.0.2",
-      "category": "network",
-      "arch": "arm64",
-      "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-wol-hub-v1.0.2/native-wol-hub-1.0.2-arm64.tar.gz",
-      "sha256": "35a066b53db387005268adf46b51a5fb0f6771ef094eba96557480da2a2087ce",
-      "size_bytes": 3449558,
-      "license": "MIT",
-      "description": "在局域网内一键发送 Wake-on-LAN 唤醒包远程开机，支持保存常用主机列表与快速唤醒。",
-      "homepage": "https://github.com/getcairnos/apps"
-    },
-    {
       "id": "native-clip-board",
       "name": "局域网多端安全剪贴板",
       "version": "1.0.2",
@@ -451,7 +409,7 @@
       "sha256": "189205e5610f621f75c08d175dc2f905014fe0335093348933556ffecb958b8f",
       "size_bytes": 3807152,
       "license": "MIT",
-      "description": "纯 Go 原生双轨网页内容与用量监控中枢：支持公开页 HTML/JSON/RSS 定时直采、浏览器协同任务调度、零 Token 阈值告警、变更后按需 AI 中文摘要与多通道通知推送。",
+      "description": "纯 Go 原生双轨网页内容与用量监控中枢：支持公开页 HTML/JSON/RSS 定时直采、浏览器协同任务调度、零 Token 阈值告警、变更后按需 AI 中文摘要与多通道通知推送；仅用于公开合规页面及用户已授权数据的变更监控与通知。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
