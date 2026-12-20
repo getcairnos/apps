@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-20T14:43:02Z",
+  "updated_at": "2026-12-20T16:39:44Z",
   "mirrors": [],
   "plugins": [
     {
@@ -23,13 +23,13 @@
     {
       "id": "native-remote-lan",
       "name": "异地组网",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "category": "network",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.1/native-remote-lan-1.4.1-arm64.tar.gz",
-      "sha256": "90fbcd518910d975a2c9ff59031bf83338b4d80733e742fc5eb561eb635de70e",
-      "size_bytes": 3260377,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.2/native-remote-lan-1.4.2-arm64.tar.gz",
+      "sha256": "65b648034384b2ab772436b7c24f8b9856f30f4c91d9b12954a4f020d3e608df",
+      "size_bytes": 3283622,
       "license": "MIT",
       "description": "基于纯 Go WireGuard 协议的异地组网与内网互联插件，支持中心/分支/双路由配对、X25519 密钥与扫码签发、多中继延迟拨测切换、访问控制 ACL 及白盒快照撤回。",
       "homepage": "https://github.com/getcairnos/apps"
