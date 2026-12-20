@@ -3,21 +3,21 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-20T03:38:39Z",
+  "updated_at": "2026-12-20T06:16:50Z",
   "mirrors": [],
   "plugins": [
     {
       "id": "ai-service",
       "name": "AI 服务",
-      "version": "2.1.7",
+      "version": "2.2.0",
       "category": "system",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.1.7/ai-service-2.1.7-arm64.tar.gz",
-      "sha256": "45e5ce0436e0c0b18bd8d9ab03450fac9754080b4d78f5ca7a83a66bc9a77f8b",
-      "size_bytes": 4245701,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.2.0/ai-service-2.2.0-arm64.tar.gz",
+      "sha256": "0ffa6d14b95ac5ea1c822330bde0e0cb2d931b4c5a851155f55316ef8d1ab97a",
+      "size_bytes": 4274711,
       "license": "MIT",
-      "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发与 6 位配对码审批、智能路由、去重回放、会话粘性、协议转译及统一 FinOps 账本于一体。",
+      "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、混合模型省钱路由与月度省钱看板、去重回放、会话粘性及统一 FinOps 账本于一体。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -424,6 +424,20 @@
       "size_bytes": 3139745,
       "license": "MIT",
       "description": "专为商旅出行打造的便携网络与外设扩展：支持多模上网优先级与双线容灾、酒店认证页临时放行、热点省流提醒及机身拨片/夜间熄灯控制。",
+      "homepage": "https://github.com/getcairnos/apps"
+    },
+    {
+      "id": "native-ai-dlp",
+      "name": "AI 数据防泄密",
+      "version": "1.0.0",
+      "category": "security",
+      "arch": "arm64",
+      "min_cairnos_version": "0.9.0",
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-ai-dlp-v1.0.0/native-ai-dlp-1.0.0-arm64.tar.gz",
+      "sha256": "6946c058333ecbe823d1d6a50693fbf9406c4410fda9c980d8997afcd7d40c63",
+      "size_bytes": 3677506,
+      "license": "MIT",
+      "description": "纯本地 AI 数据防泄密守卫：三档模式防手滑（仅提醒/自动脱敏/严格拦截），覆盖密钥私钥、隐私词库脱敏与 AI 服务域名频次审计，零正文留存、不做 HTTPS 解密。",
       "homepage": "https://github.com/getcairnos/apps"
     }
   ]
