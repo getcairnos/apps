@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-20T16:22:02Z",
+  "probe_method": "easytier-no-tun-disable-p2p-http200",
+  "peers": [
+    "tcp://183.230.36.171:11010",
+    "tcp://easytier.weiai.org.cn:11010",
+    "tcp://et-cn-02.kivotos.online:11010"
+  ],
+  "relays": [
+    {
+      "uri": "tcp://183.230.36.171:11010",
+      "region": "CN",
+      "relay_http_ms": 152,
+      "uptime_24h": 0.9965,
+      "verified_at": "2026-12-20T16:22:02Z"
+    },
+    {
+      "uri": "tcp://easytier.weiai.org.cn:11010",
+      "region": "CN",
+      "relay_http_ms": 241,
+      "uptime_24h": 1,
+      "verified_at": "2026-12-20T16:22:02Z"
+    },
+    {
+      "uri": "tcp://et-cn-02.kivotos.online:11010",
+      "region": "CN",
+      "relay_http_ms": 151,
+      "uptime_24h": 0.9993,
+      "verified_at": "2026-12-20T16:22:02Z"
+    }
+  ]
+}

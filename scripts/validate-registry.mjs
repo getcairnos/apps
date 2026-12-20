@@ -18,6 +18,7 @@ import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizeAndValidatePublicRelayURI } from "./public-relay-utils.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -243,6 +244,64 @@ function validatePublicHttpsUrl(raw, fieldLabel, errors) {
   if (isPrivateOrReservedHost(u.hostname)) {
     errors.push(`${fieldLabel}: hostname "${u.hostname}" must be a public host`);
   }
+}
+
+function validatePublicRelayUri(raw, fieldLabel, errors) {
+  const clean = normalizeAndValidatePublicRelayURI(raw);
+  if (!clean || clean !== String(raw || "").trim()) {
+    errors.push(`${fieldLabel}: invalid or non-canonical public relay URI ${JSON.stringify(raw)}`);
+    return null;
+  }
+  return clean;
+}
+
+function validatePublicRelaysManifest(relPath, rawBuf, errors) {
+  let doc;
+  try {
+    doc = JSON.parse(rawBuf.toString("utf8"));
+  } catch (err) {
+    errors.push(`${relPath}: invalid JSON (${err.message})`);
+    return 0;
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    errors.push(`${relPath}: root must be a JSON object`);
+    return 0;
+  }
+  if (doc.schema_version !== "1.0") {
+    errors.push(`${relPath}: schema_version must be "1.0"`);
+  }
+  if (typeof doc.updated_at !== "string" || !ISO_UTC_RE.test(doc.updated_at)) {
+    errors.push(`${relPath}: updated_at must be ISO 8601 UTC`);
+  }
+  if (!Array.isArray(doc.peers) || doc.peers.length === 0) {
+    errors.push(`${relPath}: peers must be a non-empty string array`);
+    return 0;
+  }
+  if (!Array.isArray(doc.relays) || doc.relays.length !== doc.peers.length) {
+    errors.push(`${relPath}: relays array must match peers length`);
+    return 0;
+  }
+  const seen = new Set();
+  for (let i = 0; i < doc.peers.length; i++) {
+    const p = validatePublicRelayUri(doc.peers[i], `${relPath}.peers[${i}]`, errors);
+    const r = doc.relays[i];
+    if (!r || typeof r !== "object" || Array.isArray(r)) {
+      errors.push(`${relPath}.relays[${i}]: must be an object`);
+      continue;
+    }
+    const rUri = validatePublicRelayUri(r.uri, `${relPath}.relays[${i}].uri`, errors);
+    if (p && rUri && p !== rUri) {
+      errors.push(`${relPath}.relays[${i}].uri (${rUri}) must match peers[${i}] (${p})`);
+    }
+    if (p) {
+      if (seen.has(p)) errors.push(`${relPath}: duplicate relay URI "${p}"`);
+      seen.add(p);
+    }
+    if (!Number.isInteger(r.relay_http_ms) || r.relay_http_ms <= 0 || r.relay_http_ms > 30000) {
+      errors.push(`${relPath}.relays[${i}].relay_http_ms: must be positive integer (1..30000)`);
+    }
+  }
+  return doc.peers.length;
 }
 
 function validateRegistryJson(rawBuf, errors) {
@@ -649,7 +708,27 @@ function main() {
     routeFeedChecked = true;
   }
 
-  // 5. Validate sdk/manifest.schema.json parses as valid JSON if present
+  // 5. Validate roaming/public-relays.json (and optional .sig) if present
+  let publicRelayChecked = false;
+  let publicRelayCount = 0;
+  let publicRelaySig = null;
+  const publicRelayPath = join(ROOT, "roaming/public-relays.json");
+  const publicRelaySigPath = join(ROOT, "roaming/public-relays.json.sig");
+  if (existsSync(publicRelayPath)) {
+    if (existsSync(publicRelaySigPath)) {
+      publicRelaySig = verifySignedFile(
+        "roaming/public-relays.json",
+        "roaming/public-relays.json.sig",
+        trustedKeys,
+        errors,
+      );
+    }
+    const prBuf = publicRelaySig ? publicRelaySig.dataBuf : readFileSync(publicRelayPath);
+    publicRelayCount = validatePublicRelaysManifest("roaming/public-relays.json", prBuf, errors);
+    publicRelayChecked = true;
+  }
+
+  // 6. Validate sdk/manifest.schema.json parses as valid JSON if present
   const sdkSchemaPath = join(ROOT, "sdk/manifest.schema.json");
   if (existsSync(sdkSchemaPath)) {
     try {
@@ -668,6 +747,7 @@ function main() {
       ["registry.json", regSig],
       ["core-plugins/manifest.json", cpSig],
       ["routes/smart-feed.json", routeSig],
+      ["roaming/public-relays.json", publicRelaySig],
     ];
     for (const [label, sigObj] of tamperTargets) {
       if (!sigObj) continue;
@@ -693,6 +773,7 @@ function main() {
     `[validate-registry] PASS: registry.json (${regCount} plugins, sig OK fp=${fpShort}), ` +
       `core-plugins/manifest.json (${cpCount} plugins, sig & tarballs OK${feedChecked ? ", feed.json sig OK" : ""}), ` +
       `${routeFeedChecked ? `routes/smart-feed.json (${routeRuleCount} rules, sig & rules_sha256 OK), ` : ""}` +
+      `${publicRelayChecked ? `roaming/public-relays.json (${publicRelayCount} relays${publicRelaySig ? ", sig OK" : ""}), ` : ""}` +
       `pure-white scan=${scannedFiles} file(s), 0 violations${selfTest ? ", tamper self-test OK" : ""}.`,
   );
 }

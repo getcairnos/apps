@@ -1,0 +1,75 @@
+name: Update Public Relays
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-public-relays
+  cancel-in-progress: false
+
+jobs:
+  probe-and-publish:
+    name: Probe Real Data-Forwarding Public Relays
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download official EasyTier x86_64 binary
+        run: |
+          set -euo pipefail
+          ET_VER="2.6.4"
+          ET_SHA256="61b659eaedba658fa66fe47d17e1426cdd77e5d02fa15fed447bb4357c09dfd6"
+          TMP_DIR="$(mktemp -d)"
+          curl -fsSL --retry 3 --max-time 60 \
+            "https://github.com/EasyTier/EasyTier/releases/download/v${ET_VER}/easytier-linux-x86_64-v${ET_VER}.zip" \
+            -o "${TMP_DIR}/easytier.zip"
+          echo "${ET_SHA256}  ${TMP_DIR}/easytier.zip" | sha256sum -c -
+          unzip -oq "${TMP_DIR}/easytier.zip" -d "${TMP_DIR}/out"
+          CORE_BIN="$(find "${TMP_DIR}/out" -type f -name 'easytier-core' | head -n 1)"
+          CLI_BIN="$(find "${TMP_DIR}/out" -type f -name 'easytier-cli' | head -n 1)"
+          test -n "${CORE_BIN}"
+          chmod +x "${CORE_BIN}"
+          "${CORE_BIN}" --version
+          if [ -n "${CLI_BIN}" ]; then
+            chmod +x "${CLI_BIN}"
+          fi
+          echo "EASYTIER_CORE_BIN=${CORE_BIN}" >> "${GITHUB_ENV}"
+
+      - name: Run prober self-test & real HTTP 200 relay forwarding probe
+        env:
+          CAIRN_PLUGIN_SIGN_KEY_HEX: ${{ secrets.CAIRN_PLUGIN_SIGN_KEY_HEX }}
+        run: |
+          node scripts/probe-public-relays.mjs --self-test
+          node scripts/probe-public-relays.mjs --core-bin "${EASYTIER_CORE_BIN}"
+
+      - name: Validate registry, roaming relays & pure-white compliance
+        env:
+          CAIRN_PLUGIN_PUBKEY_HEX: ${{ vars.CAIRN_PLUGIN_PUBKEY_HEX }}
+        run: node scripts/validate-registry.mjs --self-test
+
+      - name: Commit and push updated public-relays.json if changed
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- roaming/)" ]; then
+            echo "No substantive changes in roaming/public-relays.json; skipping commit."
+            exit 0
+          fi
+          git config user.name "CairnOS"
+          git config user.email "cairnos@users.noreply.github.com"
+          git add -A roaming/
+          git commit -m "chore(roaming): refresh verified public relay pool"
+          git pull --rebase origin main
+          node scripts/validate-registry.mjs --self-test
+          git push origin HEAD:main
