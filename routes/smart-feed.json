@@ -1,0 +1,768 @@
+{
+  "schema_version": 2,
+  "version": "20261220.0348",
+  "released_at": "2026-12-20T03:48:46Z",
+  "expires_at": "2027-01-03T03:48:46Z",
+  "isp_scope": "global",
+  "fallback_feed_url": "https://fastly.jsdelivr.net/gh/getcairnos/apps@main/routes/smart-feed.json",
+  "endpoints": {
+    "fallback_feed_url": "https://fastly.jsdelivr.net/gh/getcairnos/apps@main/routes/smart-feed.json"
+  },
+  "probe_targets": [
+    "ads.google.com",
+    "airwallex.com",
+    "aistudio.google.com",
+    "api.anthropic.com",
+    "api.github.com",
+    "api.githubcopilot.com",
+    "api.openai.com",
+    "api.x.ai",
+    "api2.cursor.sh",
+    "arxiv.org",
+    "bolt.new",
+    "canva.com",
+    "chatgpt.com",
+    "claude.ai",
+    "clerk.com",
+    "codeium.com",
+    "cursor.com",
+    "dribbble.com",
+    "ebay.com",
+    "etsy.com",
+    "figma.com",
+    "framer.com",
+    "gemini.google.com",
+    "generativelanguage.googleapis.com",
+    "github.com",
+    "grok.com",
+    "huggingface.co",
+    "ieeexplore.ieee.org",
+    "linear.app",
+    "lovable.dev",
+    "m.stripe.network",
+    "miro.com",
+    "nature.com",
+    "notion.so",
+    "oaistatic.com",
+    "openrouter.ai",
+    "overleaf.com",
+    "payoneer.com",
+    "paypal.com",
+    "paypalobjects.com",
+    "perplexity.ai",
+    "pinimg.com",
+    "pinterest.com",
+    "scholar.google.com",
+    "sciencedirect.com",
+    "seller.tiktokglobalshop.com",
+    "sellercentral.amazon.com",
+    "shopify.com",
+    "static.figma.com",
+    "stripe.com",
+    "supabase.com",
+    "v0.dev",
+    "vercel.com",
+    "windsurf.com",
+    "workos.com",
+    "zotero.org"
+  ],
+  "rules_sha256": "ea2b2f95c9c38e6ea1dbe73eb4127c7aa5c9a6702b8b7be7c876c774bcc9fb1d",
+  "rules": [
+    {
+      "domain": "ads.google.com",
+      "action": "split"
+    },
+    {
+      "domain": "adsmanager.facebook.com",
+      "action": "split"
+    },
+    {
+      "domain": "affiliate.tiktok.com",
+      "action": "split"
+    },
+    {
+      "domain": "ai.google.dev",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "airwallex.com",
+      "action": "split"
+    },
+    {
+      "domain": "aistudio.google.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "anthropic.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "api.zotero.org",
+      "action": "split"
+    },
+    {
+      "domain": "arxiv.org",
+      "action": "split"
+    },
+    {
+      "domain": "auth0.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "authkit.app",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "behance.net",
+      "action": "split"
+    },
+    {
+      "domain": "bolt.new",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "business.facebook.com",
+      "action": "split"
+    },
+    {
+      "domain": "canva-static.com",
+      "action": "split"
+    },
+    {
+      "domain": "canva.com",
+      "action": "split"
+    },
+    {
+      "domain": "chatgpt.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "claude.ai",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "claudeusercontent.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "clerk.accounts.dev",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "clerk.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "codeium.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "codeiumdata.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "compiles.overleaf.com",
+      "action": "split"
+    },
+    {
+      "domain": "cursor-cdn.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "cursor.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "cursor.sh",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "dribbble.com",
+      "action": "split"
+    },
+    {
+      "domain": "ebay.com",
+      "action": "split"
+    },
+    {
+      "domain": "ebayimg.com",
+      "action": "split"
+    },
+    {
+      "domain": "ebaystatic.com",
+      "action": "split"
+    },
+    {
+      "domain": "els-cdn.com",
+      "action": "split"
+    },
+    {
+      "domain": "elsevier.com",
+      "action": "split"
+    },
+    {
+      "domain": "etsy.com",
+      "action": "split"
+    },
+    {
+      "domain": "etsystatic.com",
+      "action": "split"
+    },
+    {
+      "domain": "figma.com",
+      "action": "split"
+    },
+    {
+      "domain": "fonts.googleapis.com",
+      "action": "split"
+    },
+    {
+      "domain": "fonts.gstatic.com",
+      "action": "split"
+    },
+    {
+      "domain": "framer.com",
+      "action": "split"
+    },
+    {
+      "domain": "framerusercontent.com",
+      "action": "split"
+    },
+    {
+      "domain": "gemini.google.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "generativelanguage.googleapis.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "github.com",
+      "action": "split"
+    },
+    {
+      "domain": "githubassets.com",
+      "action": "split"
+    },
+    {
+      "domain": "githubcopilot.com",
+      "action": "split"
+    },
+    {
+      "domain": "githubusercontent.com",
+      "action": "split"
+    },
+    {
+      "domain": "grok.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "hf.co",
+      "action": "split"
+    },
+    {
+      "domain": "huggingface.co",
+      "action": "split"
+    },
+    {
+      "domain": "ieee.org",
+      "action": "split"
+    },
+    {
+      "domain": "ieeexplore.ieee.org",
+      "action": "split"
+    },
+    {
+      "domain": "linear.app",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "lovable.dev",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "makersuite.google.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "media-amazon.com",
+      "action": "split"
+    },
+    {
+      "domain": "merchantcenter.google.com",
+      "action": "split"
+    },
+    {
+      "domain": "miro.com",
+      "action": "split"
+    },
+    {
+      "domain": "mirostatic.com",
+      "action": "split"
+    },
+    {
+      "domain": "mirrors.aliyun.com",
+      "action": "direct"
+    },
+    {
+      "domain": "mirrors.bfsu.edu.cn",
+      "action": "direct"
+    },
+    {
+      "domain": "mirrors.nju.edu.cn",
+      "action": "direct"
+    },
+    {
+      "domain": "mirrors.tuna.tsinghua.edu.cn",
+      "action": "direct"
+    },
+    {
+      "domain": "mirrors.ustc.edu.cn",
+      "action": "direct"
+    },
+    {
+      "domain": "myshopify.com",
+      "action": "split"
+    },
+    {
+      "domain": "nature.com",
+      "action": "split"
+    },
+    {
+      "domain": "notebooklm.google.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "notion-static.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "notion.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "notion.so",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "npmmirror.com",
+      "action": "direct"
+    },
+    {
+      "domain": "oaistatic.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "oaiusercontent.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "openai.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "openrouter.ai",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "overleaf.com",
+      "action": "split"
+    },
+    {
+      "domain": "payoneer.com",
+      "action": "split"
+    },
+    {
+      "domain": "paypal.com",
+      "action": "split"
+    },
+    {
+      "domain": "paypalobjects.com",
+      "action": "split"
+    },
+    {
+      "domain": "perplexity.ai",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "pinimg.com",
+      "action": "split"
+    },
+    {
+      "domain": "pinterest.com",
+      "action": "split"
+    },
+    {
+      "domain": "pplx.ai",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "pubmed.ncbi.nlm.nih.gov",
+      "action": "split"
+    },
+    {
+      "domain": "realtime.overleaf.com",
+      "action": "split"
+    },
+    {
+      "domain": "replit.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "replit.dev",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "researchgate.net",
+      "action": "split"
+    },
+    {
+      "domain": "rgstatic.net",
+      "action": "split"
+    },
+    {
+      "domain": "s3-alpha.figma.com",
+      "action": "split"
+    },
+    {
+      "domain": "scholar.google.com",
+      "action": "split"
+    },
+    {
+      "domain": "sciencedirect.com",
+      "action": "split"
+    },
+    {
+      "domain": "seller-us.tiktok.com",
+      "action": "split"
+    },
+    {
+      "domain": "seller.tiktokglobalshop.com",
+      "action": "split"
+    },
+    {
+      "domain": "sellercentral-europe.amazon.com",
+      "action": "split"
+    },
+    {
+      "domain": "sellercentral.amazon.co.jp",
+      "action": "split"
+    },
+    {
+      "domain": "sellercentral.amazon.co.uk",
+      "action": "split"
+    },
+    {
+      "domain": "sellercentral.amazon.com",
+      "action": "split"
+    },
+    {
+      "domain": "shopify.com",
+      "action": "split"
+    },
+    {
+      "domain": "shopifycdn.com",
+      "action": "split"
+    },
+    {
+      "domain": "shopifysvc.com",
+      "action": "split"
+    },
+    {
+      "domain": "sora.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "springer.com",
+      "action": "split"
+    },
+    {
+      "domain": "springernature.com",
+      "action": "split"
+    },
+    {
+      "domain": "ssl-images-amazon.com",
+      "action": "split"
+    },
+    {
+      "domain": "stackblitz.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "static.figma.com",
+      "action": "split"
+    },
+    {
+      "domain": "stripe.com",
+      "action": "split"
+    },
+    {
+      "domain": "stripe.network",
+      "action": "split"
+    },
+    {
+      "domain": "stripecdn.com",
+      "action": "split"
+    },
+    {
+      "domain": "supabase.co",
+      "action": "split"
+    },
+    {
+      "domain": "supabase.com",
+      "action": "split"
+    },
+    {
+      "domain": "tiktokcdn-us.com",
+      "action": "split"
+    },
+    {
+      "domain": "tiktokglobalshop.com",
+      "action": "split"
+    },
+    {
+      "domain": "ttwstatic.com",
+      "action": "split"
+    },
+    {
+      "domain": "use.typekit.net",
+      "action": "split"
+    },
+    {
+      "domain": "v0.dev",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "vercel.app",
+      "action": "split"
+    },
+    {
+      "domain": "vercel.com",
+      "action": "split"
+    },
+    {
+      "domain": "webflow.com",
+      "action": "split"
+    },
+    {
+      "domain": "website-files.com",
+      "action": "split"
+    },
+    {
+      "domain": "windsurf.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "workos.com",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "x.ai",
+      "action": "split",
+      "preferred_regions": [
+        "US",
+        "JP",
+        "SG"
+      ]
+    },
+    {
+      "domain": "zotero.org",
+      "action": "split"
+    }
+  ]
+}

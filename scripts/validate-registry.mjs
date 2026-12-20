@@ -32,6 +32,8 @@ const SIGSET_HEADER = "cairn-sigset:v1";
 const MAX_SIGSET_ENTRIES = 4;
 
 const VALID_ARCHES = new Set(["arm64", "amd64", "noarch", "all", "any"]);
+const VALID_ROUTE_ACTIONS = new Set(["split", "direct", "transit_direct"]);
+const ROUTE_RULES_DOMAIN_SEP = "cairn:smart_route_feed:v2\n";
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -438,6 +440,127 @@ function validateCorePluginsManifest(relPath, rawBuf, errors) {
   return doc.plugins.length;
 }
 
+function normalizeRouteDomain(raw) {
+  let d = String(raw || "").trim().toLowerCase();
+  if (d.startsWith("*.")) d = d.slice(2);
+  while (d.endsWith(".")) d = d.slice(0, -1);
+  return d;
+}
+
+function cleanPreferredRegions(regions) {
+  if (!Array.isArray(regions) || regions.length === 0) return [];
+  const seen = new Set();
+  const out = [];
+  for (const r of regions) {
+    const code = String(r || "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
+    seen.add(code);
+    out.push(code);
+  }
+  return out;
+}
+
+function computeSmartRouteRulesSha256(rules) {
+  const h = createHash("sha256");
+  h.update(ROUTE_RULES_DOMAIN_SEP);
+  for (const r of rules) {
+    const dom = normalizeRouteDomain(r.domain);
+    const act = String(r.action || "").trim().toLowerCase();
+    if (!dom || !VALID_ROUTE_ACTIONS.has(act)) continue;
+    const prefs = act === "direct" ? [] : cleanPreferredRegions(r.preferred_regions);
+    const ttl = Number.isInteger(r.ttl_hours) && r.ttl_hours > 0 ? r.ttl_hours : 0;
+    h.update(`${dom}|${act}|${prefs.join(",")}|${ttl}\n`);
+  }
+  return h.digest("hex");
+}
+
+function validateSmartRouteFeed(relPath, rawBuf, errors) {
+  let doc;
+  try {
+    doc = JSON.parse(rawBuf.toString("utf8"));
+  } catch (err) {
+    errors.push(`${relPath}: invalid JSON (${err.message})`);
+    return 0;
+  }
+
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    errors.push(`${relPath}: root must be a JSON object`);
+    return 0;
+  }
+  if (doc.schema_version !== 2) {
+    errors.push(`${relPath}: schema_version must be 2 (got ${JSON.stringify(doc.schema_version)})`);
+  }
+  if (typeof doc.version !== "string" || !doc.version.trim() || doc.version.length > 64) {
+    errors.push(`${relPath}: invalid version ${JSON.stringify(doc.version)}`);
+  }
+  if (typeof doc.released_at !== "string" || !ISO_UTC_RE.test(doc.released_at)) {
+    errors.push(`${relPath}: released_at must be ISO 8601 UTC (got ${JSON.stringify(doc.released_at)})`);
+  }
+  if (doc.expires_at !== undefined) {
+    if (typeof doc.expires_at !== "string" || !ISO_UTC_RE.test(doc.expires_at)) {
+      errors.push(`${relPath}: expires_at must be ISO 8601 UTC (got ${JSON.stringify(doc.expires_at)})`);
+    } else if (typeof doc.released_at === "string" && ISO_UTC_RE.test(doc.released_at)) {
+      if (Date.parse(doc.expires_at) <= Date.parse(doc.released_at)) {
+        errors.push(`${relPath}: expires_at (${doc.expires_at}) must be strictly after released_at (${doc.released_at})`);
+      }
+    }
+  }
+  if (doc.fallback_feed_url !== undefined) {
+    validatePublicHttpsUrl(doc.fallback_feed_url, `${relPath}.fallback_feed_url`, errors);
+  }
+  if (doc.endpoints !== undefined) {
+    if (!doc.endpoints || typeof doc.endpoints !== "object" || Array.isArray(doc.endpoints)) {
+      errors.push(`${relPath}: endpoints must be an object`);
+    } else {
+      if (doc.endpoints.primary_feed_url) {
+        validatePublicHttpsUrl(doc.endpoints.primary_feed_url, `${relPath}.endpoints.primary_feed_url`, errors);
+      }
+      if (doc.endpoints.fallback_feed_url) {
+        validatePublicHttpsUrl(doc.endpoints.fallback_feed_url, `${relPath}.endpoints.fallback_feed_url`, errors);
+      }
+      if (doc.endpoints.telemetry_url) {
+        validatePublicHttpsUrl(doc.endpoints.telemetry_url, `${relPath}.endpoints.telemetry_url`, errors);
+      }
+      if (
+        doc.fallback_feed_url &&
+        doc.endpoints.fallback_feed_url &&
+        doc.fallback_feed_url !== doc.endpoints.fallback_feed_url
+      ) {
+        errors.push(`${relPath}: fallback_feed_url conflicts with endpoints.fallback_feed_url`);
+      }
+    }
+  }
+  if (!Array.isArray(doc.rules) || doc.rules.length === 0) {
+    errors.push(`${relPath}: rules must be a non-empty array`);
+    return 0;
+  }
+  for (let i = 0; i < doc.rules.length; i++) {
+    const r = doc.rules[i];
+    const prefix = `${relPath}.rules[${i}]`;
+    if (!r || typeof r !== "object" || Array.isArray(r)) {
+      errors.push(`${prefix}: must be an object`);
+      continue;
+    }
+    const dom = normalizeRouteDomain(r.domain);
+    if (!dom || !dom.includes(".")) {
+      errors.push(`${prefix}: invalid domain ${JSON.stringify(r.domain)}`);
+    }
+    const act = String(r.action || "").trim().toLowerCase();
+    if (!VALID_ROUTE_ACTIONS.has(act)) {
+      errors.push(`${prefix}: invalid action ${JSON.stringify(r.action)}`);
+    }
+  }
+  if (typeof doc.rules_sha256 !== "string" || !SHA256_RE.test(doc.rules_sha256)) {
+    errors.push(`${relPath}: rules_sha256 must be 64 lowercase hex chars`);
+  } else {
+    const computed = computeSmartRouteRulesSha256(doc.rules);
+    if (computed !== doc.rules_sha256) {
+      errors.push(`${relPath}: rules_sha256 mismatch (manifest=${doc.rules_sha256}, computed=${computed})`);
+    }
+  }
+  return doc.rules.length;
+}
+
 function collectTextFiles(dir = ROOT, out = []) {
   const entries = readdirSync(dir).sort();
   for (const name of entries) {
@@ -509,7 +632,24 @@ function main() {
     feedChecked = true;
   }
 
-  // 4. Validate sdk/manifest.schema.json parses as valid JSON if present
+  // 4. Verify routes/smart-feed.json & smart-feed.json.sig if present
+  let routeFeedChecked = false;
+  let routeRuleCount = 0;
+  let routeSig = null;
+  const routeFeedPath = join(ROOT, "routes/smart-feed.json");
+  if (existsSync(routeFeedPath)) {
+    routeSig = verifySignedFile(
+      "routes/smart-feed.json",
+      "routes/smart-feed.json.sig",
+      trustedKeys,
+      errors,
+    );
+    const routeBuf = routeSig ? routeSig.dataBuf : readFileSync(routeFeedPath);
+    routeRuleCount = validateSmartRouteFeed("routes/smart-feed.json", routeBuf, errors);
+    routeFeedChecked = true;
+  }
+
+  // 5. Validate sdk/manifest.schema.json parses as valid JSON if present
   const sdkSchemaPath = join(ROOT, "sdk/manifest.schema.json");
   if (existsSync(sdkSchemaPath)) {
     try {
@@ -519,16 +659,24 @@ function main() {
     }
   }
 
-  // 5. Pure-white compliance scan across repository text files
+  // 6. Pure-white compliance scan across repository text files
   const scannedFiles = runPureWhiteScan(errors);
 
   // Optional tamper negative self-test (in-memory only, touches no files on disk)
-  if (selfTest && regSig) {
-    const tampered = Buffer.from(regSig.dataBuf);
-    tampered[0] ^= 0x01;
-    const neg = verifySigSetBytes(tampered, regSig.sigBuf, trustedKeys);
-    if (neg.ok) {
-      errors.push("self-test: tampered registry.json unexpectedly passed Ed25519 verification");
+  if (selfTest) {
+    const tamperTargets = [
+      ["registry.json", regSig],
+      ["core-plugins/manifest.json", cpSig],
+      ["routes/smart-feed.json", routeSig],
+    ];
+    for (const [label, sigObj] of tamperTargets) {
+      if (!sigObj) continue;
+      const tampered = Buffer.from(sigObj.dataBuf);
+      tampered[0] ^= 0x01;
+      const neg = verifySigSetBytes(tampered, sigObj.sigBuf, trustedKeys);
+      if (neg.ok) {
+        errors.push(`self-test: tampered ${label} unexpectedly passed Ed25519 verification`);
+      }
     }
   }
 
@@ -544,6 +692,7 @@ function main() {
   console.log(
     `[validate-registry] PASS: registry.json (${regCount} plugins, sig OK fp=${fpShort}), ` +
       `core-plugins/manifest.json (${cpCount} plugins, sig & tarballs OK${feedChecked ? ", feed.json sig OK" : ""}), ` +
+      `${routeFeedChecked ? `routes/smart-feed.json (${routeRuleCount} rules, sig & rules_sha256 OK), ` : ""}` +
       `pure-white scan=${scannedFiles} file(s), 0 violations${selfTest ? ", tamper self-test OK" : ""}.`,
   );
 }

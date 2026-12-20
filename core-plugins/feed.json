@@ -3,7 +3,7 @@
   "generated_at": "2026-12-19T09:00:00Z",
   "endpoints": {
     "primary_feed_url": "https://raw.githubusercontent.com/getcairnos/apps/main/core-plugins/manifest.json",
-    "fallback_feed_url": "https://cdn.jsdelivr.net/gh/getcairnos/apps@main/core-plugins/manifest.json"
+    "fallback_feed_url": "https://fastly.jsdelivr.net/gh/getcairnos/apps@main/core-plugins/manifest.json"
   },
   "plugins": [
     {
