@@ -1,0 +1,29 @@
+name: Validate Registry
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Schema, Ed25519 Signature & Pure-White Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate registry, core-plugins, Ed25519 signatures & pure-white compliance
+        env:
+          CAIRN_PLUGIN_PUBKEY_HEX: ${{ vars.CAIRN_PLUGIN_PUBKEY_HEX }}
+        run: node scripts/validate-registry.mjs --self-test
