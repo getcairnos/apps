@@ -50,6 +50,13 @@
 | **模式一：自动执行快车道（首选）** | 具备浏览器操控或本机终端能力的 AI（如 WorkBuddy、Claude Code、Cursor 等） | 按速度从快到慢零打扰推进：<br>1. **CloudShell 快车道（15–40 秒）**：阿里云（Tier 1A，免二次验证）→ 腾讯云（Tier 1B，首次微信扫一次身份验证）→ GCP（`gcloud` / Cloud Shell）；免配置 AK/SK，直接用官方 CLI 2 秒放行防火墙并执行一键脚本；<br>2. **SSH 直连通道（20–30 秒）**：用户已有 VPS 且提供连接方式时直接执行；<br>3. **网页终端兜底（2–4 分钟）**：无 CloudShell 的云厂商通过浏览器网页 VNC/Workbench 执行。 |
 | **模式二：分步对话引导模式** | 纯对话型网页/App AI（如 DeepSeek、豆包、通义千问、ChatGPT 网页版等） | AI 每次只给用户 **1 个明确步骤 + 1 条极短复制命令**；用户粘贴执行后，仅把**脱敏状态行**（如 `JSON_REPORT=...`）发回给 AI，AI 核对绿灯后再进入下一步。 |
 
+### AI 自动执行与运维防呆铁律（4 条必守）
+
+1. **遇服务异常禁手写 `sed` 改 systemd，直接幂等重跑官方脚本**：CloudShell 截屏 OCR 易误读参数字符，手改 systemd 单元文件极易误伤可执行文件路径引发 `203/EXEC`；凡配置或服务异常，直接重跑最新版幂等官方脚本一键覆盖自愈。
+2. **`Status=Success` 不等于脚本执行成功**：云助手 / TAT 返回下发成功仅表示指令送达，必须同时核对 `ExitCode == 0` 并读取完整 `Output` 中的 `JSON_REPORT` 或成功标记，绝不凭下发状态误判通过。
+3. **CloudShell 交互三防呆**：严禁逐字符输入超长 Base64（极易丢字符）；严禁在远端 `CommandContent` 里引用 CloudShell 本地未展开变量；若发现截图时间戳定格不动或会话超时，先发 `echo PING` 验活通道后再继续。
+4. **同机共存零虚拟 IP 冲突 + 严禁盲猜路由器虚拟 IP**：私有中继（`easytier-relay.service`）默认以 `--no-tun` 运行（无虚拟网卡、不占虚拟 IP），与远端算力节点（`cairn-easytier.service`，`--no-listener` + TUN 虚拟网卡）同机共存**不会发生虚拟 IP 分配冲突**；路由器侧接入命令一律从管理后台「一键复制」，绝不硬编码猜测不同组网网段地址。
+
 ---
 
 ## 第 0 步：确认场景与服务器状态（30 秒速查）
@@ -176,7 +183,7 @@ sudo bash "$SCRIPT"
 
 | 组件角色 | 对外放行端口 | 本机 / 内网监听 | 安装与配置目录 | 服务 / 容器名 |
 | :--- | :--- | :--- | :--- | :--- |
-| **场景 A：私有中继**（`setup-cairn-relay.sh`） | `TCP+UDP 11010` | `127.0.0.1:15898`（RPC） | `/opt/easytier/`、`/etc/cairn-relay/`（`0700`） | `easytier-relay.service` + `cairn-relay-watchdog.timer` |
+| **场景 A：私有中继**（`setup-cairn-relay.sh`） | `TCP+UDP 11010` | `127.0.0.1:15898`（RPC）；启用 **`--no-tun`**（无虚拟网卡、不占虚拟 IP） | `/opt/easytier/`、`/etc/cairn-relay/`（`0700`） | `easytier-relay.service` + `cairn-relay-watchdog.timer` |
 | **场景 B：固定出口网关**（`setup-cairn-egress.sh`） | `TCP 443` | Docker 内网 `3128`（Squid）与 `8080`（健康页） | `/opt/cairn-egress-gateway/`、`/etc/cairn-egress/`（`0700`） | Docker：`cairn-egress-tls`、`cairn-egress-squid` |
 | **远端算力节点**（`install-compute-agent.sh`） | **无公网端口** | 仅监听 EasyTier 虚拟内网 IP 的 `18620`；并网客户端永久启用 **`--no-listener`**（不占 `11010`） | `/usr/local/bin/cairn-compute-agent`、`/etc/cairn-compute-agent/` | `cairn-easytier.service` + `cairn-compute-agent.service` |
 | **低内存防 OOM 兜底** | — | — | `/swapfile-cairn`（2 GiB，三脚本幂等复用，不重复创建） | `/etc/fstab` |
