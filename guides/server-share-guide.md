@@ -13,8 +13,8 @@
 
 ```text
 请先读取这份 CairnOS 自有 Linux 服务器网络共享指南（第一个打不开就读第二个），并严格按红线帮我完成部署与验收：
-1. https://raw.githubusercontent.com/getcairnos/apps/main/guides/server-share-guide.md
-2. https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/server-share-guide.md
+1. https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/server-share-guide.md
+2. https://raw.githubusercontent.com/getcairnos/apps/main/guides/server-share-guide.md
 我的情况：目标场景=【场景A私有中继 / 场景B固定出口网关 / 场景C一机多用共存】，云平台=【阿里云/腾讯云/华为云/GCP/已有Linux服务器】，状态=【未买机/已开机】，路由器=【http://cairn.lan 或局域网IP】。
 涉及买机付款、账号密码、验证码、实名认证、点击允许授权时请立即暂停让我本人操作，严禁在屏幕打印明文密码。
 ```
@@ -53,10 +53,10 @@
 ### AI 自动执行与运维防呆铁律（6 条必守）
 
 1. **云控制台付费弹窗防误点双保险**：打开阿里云 CloudShell 时若弹出「挂载存储空间（按量付费 NAS）」等非必选付费弹窗，**严禁点击蓝色「创建并绑定」或「立即开通」**；若界面可直接点击灰色「暂不创建」或右上角 `×`（0 费用拒绝付费），AI 应直接点掉继续；若因需勾选协议等原因必须暂停请用户本人操作，AI **必须明确告知用户“不要点蓝色付费按钮，请点灰色「暂不创建」”**。通用规则：凡云控制台出现非必选付费弹窗并暂停请用户操作时，必须同时指明**禁点哪个付费按钮**与**应点哪个免费/取消按钮**。
-2. **CloudShell 10 秒跳板注公钥 → 瞬切本地真 SSH 超级快车道 + `ALIBABA_CLOUD_CLI_AI_MODE=1`**：使用阿里云 CloudShell 时，首条命令先执行 `export ALIBABA_CLOUD_CLI_AI_MODE=1`；**严禁靠截屏肉眼抄写 32 位 `InstanceId` / `CommandId` / `InvokeId`**，必须一律用 `IID=$(...)` 等 Shell 变量自动提取串联，并优先直调一步到位的 `RunCommand`。当本机已有 SSH 客户端时，可在 CloudShell 内通过单条变量串联命令向目标实例写入本机 SSH 公钥，随即瞬切本地真 SSH 直连，彻底摆脱 Canvas 截屏 OCR 与 1 小时会话超时。
+2. **CloudShell 只打 1~2 枪瞬切本地真 SSH（严禁开启 `ALIBABA_CLOUD_CLI_AI_MODE=1`）**：使用阿里云 CloudShell 时，**严禁开启 `ALIBABA_CLOUD_CLI_AI_MODE=1`**（实测会污染 `aliyun` CLI 返回的 JSON 结构导致解析失败）；**严禁靠截屏肉眼抄写 32 位 `InstanceId` / `CommandId` / `InvokeId`**，也**严禁使用 `grep -oP` 或带反斜杠 `\` 的复杂正则**（网页终端会吞掉反斜杠导致提取为空），统一使用预装的 **`jq -r`**（如 `IID=$(aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" | jq -r '.Instances[0].InstanceId')`）或 `python3 -c` 自动提取变量。阿里云轻量 `swas-open` 固定使用 6 个实测精确 API（严禁 AI 现猜或跑 `--help`）：`ListInstances`（查实例）、`CreateFirewallRule`（放行防火墙）、`ListFirewallRules --InstanceId "$IID"`（单数）、`DeleteFirewallRule --InstanceId "$IID" --RuleId "$RID"`（单数）、`RunCommand`（一步到位，勿拆 `CreateCommand`+`InvokeCommand`）、`DescribeInvocationResult`（查执行结果）。当本机已有 SSH 客户端时，**CloudShell 只打 1~2 枪**：1 条命令内完成 `jq -r` 取 `$IID` → 放行防火墙端口 → `RunCommand` 注入本机公钥，30 秒内切回本地真 SSH 执行后续全部部署与验活，彻底杜绝 20 次来回等截屏与 1 小时会话超时。
 3. **遇服务异常禁手写 `sed` 改 systemd，直接幂等重跑官方脚本**：CloudShell 截屏 OCR 易误读参数字符，手改 systemd 单元文件极易误伤可执行文件路径引发 `203/EXEC`；凡配置或服务异常，直接重跑最新版幂等官方脚本一键覆盖自愈。
 4. **`Status=Success` 不等于脚本执行成功**：云助手 / TAT 返回下发成功仅表示指令送达，必须同时核对 `ExitCode == 0` 并读取完整 `Output` 中的 `JSON_REPORT` 或成功标记，绝不凭下发状态误判通过。
-5. **CloudShell 交互三防呆**：严禁逐字符输入超长 Base64（极易丢字符）；严禁在远端 `CommandContent` 里引用 CloudShell 本地未展开变量；若发现截图时间戳定格不动或会话超时，先发 `echo PING` 验活通道后再继续。
+5. **CloudShell 交互四防呆**：严禁逐字符输入超长 Base64（极易丢字符）；严禁使用 `grep -oP` 或带反斜杠 `\` 的复杂正则（网页终端会吞掉反斜杠导致提取为空）；网页终端偶发吞掉一次回车，输入命令后若未执行先补敲一次回车；严禁在远端 `CommandContent` 里引用 CloudShell 本地未展开变量；若发现截图时间戳定格不动或会话超时，先发 `echo PING` 验活通道后再继续。
 6. **同机共存零虚拟 IP 冲突 + 严禁盲猜路由器虚拟 IP**：私有中继（`easytier-relay.service`）默认以 `--no-tun` 运行（无虚拟网卡、不占虚拟 IP），与远端算力节点（`cairn-easytier.service`，`--no-listener` + TUN 虚拟网卡）同机共存**不会发生虚拟 IP 分配冲突**；路由器侧接入命令一律从管理后台「一键复制」，绝不硬编码猜测不同组网网段地址。
 
 ---

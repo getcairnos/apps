@@ -65,8 +65,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ```text
 请先读这份 CairnOS 私有中继部署 Skill（第一个打不开就读第二个），并严格按红线帮我部署：
-1. https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md
-2. https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md
+1. https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md
+2. https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md
 我的情况：云平台=【阿里云/腾讯云/华为云/已有VPS】，状态=【未买/已买】，所在城市=【如深圳】，路由器=【http://cairn.lan 或局域网IP / 组网网络名】。下单选好后停在付款页让我自己付。
 ```
 
@@ -145,7 +145,16 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 1. **直达地址（零询问静默自动推进）**：在已登录阿里云的浏览器直接导航到 `https://shell.aliyun.com`（自动鉴权、零 AK/SK、零 MFA，约 10–15 秒就绪），**不要停下来问用户选哪种执行方式**，就绪后直接依次自动执行查实例、放行防火墙与部署命令，完成后单行播报进度并直奔 Phase 3。
 2. **终端交互与防误点避坑（必读）**：
    - **挂载存储空间（按量付费 NAS）弹窗防误点双保险**：首次打开阿里云 CloudShell 时若弹出「挂载存储空间（按量付费 NAS）」弹窗，**严禁点击蓝色「创建并绑定」或「立即开通」**；若界面可直接点击灰色「暂不创建」或右上角 `×`（0 费用拒绝付费），AI 直接点掉继续；若因协议勾选等原因需暂停请用户操作，AI **必须明确告知用户“不要点蓝色付费按钮，请点灰色「暂不创建」”**（通用规则：凡云控制台非必选付费弹窗暂停时，均须指明禁点哪个付费按钮 + 应点哪个免费/取消按钮）。
-   - **AI 模式环境变量与严禁肉眼抄写 ID**：进入终端后首条命令先执行 `export ALIBABA_CLOUD_CLI_AI_MODE=1`；**严禁靠截屏肉眼抄写 32 位 `InstanceId` / `CommandId` / `InvokeId`**，必须一律用 `IID=$(...)` / `INVOKE_ID=$(...)` 等 Shell 变量自动提取并优先直调一步到位的 `RunCommand`。当本机已有 SSH 客户端时，可在 CloudShell 内通过单条变量串联命令向实例注入本机 SSH 公钥后立即瞬切本地真 SSH 直连，摆脱 Canvas OCR 与 1 小时超时。
+   - **严禁开启 `ALIBABA_CLOUD_CLI_AI_MODE=1`**：实测开启该环境变量会污染 `aliyun` CLI 返回的 JSON 结构，导致 `jq` / `python3` 解析失败，**严禁设置或导出 `ALIBABA_CLOUD_CLI_AI_MODE=1`**。
+   - **严禁肉眼抄写 32 位 ID 与反斜杠正则（统一用 `jq -r` 或 `python3 -c`）**：**严禁靠截屏肉眼抄写 32 位 `InstanceId` / `CommandId` / `InvokeId`**，也**严禁使用 `grep -oP` 或带反斜杠 `\` 的复杂正则**（CloudShell 网页终端会吞掉反斜杠导致提取为空）；统一使用预装的 **`jq -r`**（如 `IID=$(aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" | jq -r '.Instances[0].InstanceId')`）或 `python3 -c` 自动提取变量串联。
+   - **CloudShell 只打 1~2 枪瞬切本地真 SSH（防吞回车）**：当本机已有 SSH 客户端时，**严禁在 CloudShell 里来回 20 次等截屏**——在 1 条命令内直接完成 `jq -r` 取 `$IID` → 放行防火墙端口 → `RunCommand` 注入本机公钥（注意：网页终端偶发吞掉一次回车，输入后若未执行补敲一次回车），30 秒内切回本地真 SSH 执行后续全部部署与验活，彻底摆脱 Canvas OCR 与 1 小时会话超时。
+   - **固化阿里云轻量 `swas-open` 6 个实测精确 API（严禁 AI 现猜或跑 `--help`）**：
+     - `ListInstances`（查实例）
+     - `CreateFirewallRule`（放行防火墙）
+     - `ListFirewallRules --InstanceId "$IID"`（单数，查已有防火墙规则）
+     - `DeleteFirewallRule --InstanceId "$IID" --RuleId "$RID"`（单数，删防火墙规则）
+     - `RunCommand`（一步到位执行命令，勿拆 `CreateCommand` + `InvokeCommand`）
+     - `DescribeInvocationResult`（查执行结果）
    - CloudShell 终端位于同源 `./term` iframe 内，采用 xterm.js Canvas 渲染（`.xterm-rows` DOM 无文本 → **必须通过单张清晰截图读取终端输出**，因此务必保持打印输出简短精炼）。
    - 页面右上角默认地域为上海，**所有 `aliyun` 命令必须同时显式传入 `--region YOUR_REGION_ID --RegionId YOUR_REGION_ID`**（例如 `cn-shenzhen`、`cn-hangzhou`、`cn-beijing`）。
    - 执行安装脚本时**务必将冗长安装日志重定向到 `/tmp/cairn-setup.log 2>&1`**，仅打印单行 `JSON_REPORT`（约 220–280 字节；失败时仅打最后 15 行错误），避免触发云助手 24 KB API 截断或 WebUI ~400 字符弹窗截断。
@@ -153,14 +162,13 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
    > **提示**：执行前请先将命令中的 `YOUR_REGION_ID`、`YOUR_NETWORK_NAME`、`YOUR_HOSTNAME` 替换为用户提供的实际值（`YOUR_*` 均为纯大写占位符；单台实例时自动用 `$IID` 变量提取，**严禁肉眼抄写 32 位 ID**）。
    ```bash
    set +H                         # 关闭交互式 Bash 历史扩展，防止 CMD 内的 '!/' 触发 event not found
-   export ALIBABA_CLOUD_CLI_AI_MODE=1
+   # 严禁开启 ALIBABA_CLOUD_CLI_AI_MODE=1（实测会污染 aliyun CLI 返回的 JSON 结构导致解析失败）
    REGION="YOUR_REGION_ID"        # 替换为实际地域 ID，例如 cn-shenzhen
    NET_NAME="YOUR_NETWORK_NAME"   # 替换为真实组网网络名
    RELAY_HOST="YOUR_HOSTNAME"     # 按地域命名，例如 cairn-relay-sz
 
-   # 1. 自动提取轻量实例 ID（严禁肉眼抄写 32 位 InstanceId）
-   IID=$(aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" \
-     | python3 -c 'import sys,json; xs=json.load(sys.stdin).get("Instances",[]); print(xs[0]["InstanceId"] if xs else "")')
+   # 1. 自动提取轻量实例 ID（统一使用 jq -r，严禁 grep -oP / 反斜杠正则或肉眼抄写 32 位 ID）
+   IID=$(aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" | jq -r '.Instances[0].InstanceId')
    echo "IID=$IID"
 
    # 2. 1 次调用同时放行 TCP+UDP 11010（参数名是 --Port，不是 --PortRange；单端口必须写 "11010"，严禁写 "11010/11010"，否则 SWAS 返回 InvalidPort.ValueNotSupported）
@@ -169,8 +177,11 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
      --InstanceId "$IID" \
      --RuleProtocol "TCP+UDP" --Port "11010" \
      --Remark "CairnOS EasyTier Relay"
+   # 按需查询 / 删除防火墙规则（均为单数参数）：
+   # aliyun swas-open ListFirewallRules --region "$REGION" --RegionId "$REGION" --InstanceId "$IID"
+   # aliyun swas-open DeleteFirewallRule --region "$REGION" --RegionId "$REGION" --InstanceId "$IID" --RuleId "$RID"
 
-   # 3. 通过 RunCommand 执行部署（--Name 必填；日志重定向仅打 JSON_REPORT，防 24KB/400 字符截断）
+   # 3. 通过 RunCommand 一步到位执行（勿拆 CreateCommand+InvokeCommand；本机有 SSH 时建议此处直接注入本机公钥并 30 秒内切本地真 SSH 执行后续部署与验活）
    CMD="G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in \"\$G\" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh \"https://gh-proxy.org/\$G\" \"https://cdn.gh-proxy.com/\$G\"; do curl -fsSL --connect-timeout 5 -m 15 \"\$U\" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '${NET_NAME}' --hostname '${RELAY_HOST}' > /tmp/cairn-setup.log 2>&1; RC=\$?; grep -E '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit \$RC"
    INVOKE_ID=$(aliyun swas-open RunCommand \
      --region "$REGION" --RegionId "$REGION" \
@@ -178,7 +189,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
      --Name "cairn-relay-setup" --Type RunShellScript \
      --Timeout 300 --WorkingDir /root \
      --CommandContent "$CMD" \
-     | python3 -c 'import sys,json; print(json.load(sys.stdin)["InvokeId"])')
+     | jq -r '.InvokeId')
    echo "INVOKE_ID=$INVOKE_ID"
 
    # 4. 轮询结果（自动兼容 Base64 与纯文本 Output）
