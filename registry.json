@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-21T23:25:00Z",
+  "updated_at": "2026-12-21T23:30:00Z",
   "mirrors": [
     "https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/apps"
   ],
@@ -16,8 +16,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.2.12/ai-service-2.2.12-arm64.tar.gz",
-      "sha256": "7e42c0b76280b5cf5bb0e1a1a8647b7bb403d3e2eaf9761f6fda0e6eb73bb8d6",
-      "size_bytes": 4080349,
+      "sha256": "609259c462f8eb4f1d084d8461cdbab4cebe0b9600a52eb5a68b8d61a7587710",
+      "size_bytes": 4080346,
       "license": "MIT",
       "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、混合模型省钱路由与月度省钱看板、去重回放、会话粘性及统一 FinOps 账本于一体。",
       "homepage": "https://github.com/getcairnos/apps"
