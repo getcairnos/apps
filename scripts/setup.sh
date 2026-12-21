@@ -17,7 +17,7 @@ EGRESS_SCRIPT_NAME="setup-cairn-egress.sh"
 EGRESS_SCRIPT_SHA256="deb33a4b9e43f0829dc3660d7766467c14edf67fe8290e5e8f03085c70dbbbe4"
 
 COMPUTE_SCRIPT_NAME="install-compute-agent.sh"
-COMPUTE_SCRIPT_SHA256="7d3a0bfce5c5ec7e03c9ff91f6f0d50a5e874af0012145d43c12e00ac33c400b"
+COMPUTE_SCRIPT_SHA256="24a061211ece3e8d51c3ad621b96bfa27f35acc09e326a00855f5cd1167a8426"
 
 COS_BASE_URL="https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops"
 GH_RAW_BASE_URL="https://raw.githubusercontent.com/getcairnos/apps/main/scripts"
@@ -33,6 +33,7 @@ RELAY_PORT="11010"
 EGRESS_PORT="443"
 EGRESS_LABEL="Cairn-Egress"
 DRY_RUN="0"
+CHECK_ONLY="0"
 
 # Residential-node / compute-agent pass-through parameters
 ROUTER_URL=""
@@ -63,15 +64,20 @@ trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
-Usage: sudo bash setup.sh --mode <relay|egress|all|residential-node> [OPTIONS]
+Usage: sudo bash setup.sh --mode <relay|egress|all|residential-node|check> [OPTIONS]
+       bash setup.sh --check
+       bash setup.sh --check-only
 
 Unified CairnOS server deployment controller (SHA-256 verified, redacted output).
 
-Required:
+Modes / Flags:
+  --check                       Shortcut for --mode check (read-only <3s deployed service health check)
+  --check-only                  Read-only 10s host pre-flight check (no root, no installs, no writes)
   --mode <mode>                 relay            = Private EasyTier Relay (Scenario A)
                                 egress           = Docker-free HTTPS/TLS Egress Gateway (Scenario B)
                                 all              = Deploy both A + B on the same host (Scenario C)
                                 residential-node = Egress Gateway + Compute Agent + Auto Slot Registration
+                                check            = Read-only <3s deployed service health check
 
 Conditional:
   --whitelist <NET_NAME>        Required for relay/all. Comma-separated network name(s).
@@ -375,6 +381,14 @@ parse_args() {
         DRY_RUN="1"
         shift
         ;;
+      --check-only)
+        CHECK_ONLY="1"
+        shift
+        ;;
+      --check)
+        MODE="check"
+        shift
+        ;;
       -h|--help)
         usage
         exit 0
@@ -385,13 +399,17 @@ parse_args() {
     esac
   done
 
+  if [[ "$CHECK_ONLY" == "1" ]]; then
+    return 0
+  fi
+
   case "$MODE" in
-    relay|egress|all|residential-node) ;;
+    relay|egress|all|residential-node|check) ;;
     "")
-      die "Missing required argument: --mode <relay|egress|all|residential-node>"
+      die "Missing required argument: --mode <relay|egress|all|residential-node|check> (or --check)"
       ;;
     *)
-      die "Invalid --mode: '${MODE}' (expected relay, egress, all, or residential-node)"
+      die "Invalid --mode: '${MODE}' (expected relay, egress, all, residential-node, or check)"
       ;;
   esac
 
@@ -510,7 +528,7 @@ fail_with_log_tail() {
 }
 
 json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+  printf '%s' "${1:-}" | tr -d '[:cntrl:]' | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
 extract_json_str() {
@@ -544,6 +562,332 @@ wait_for_systemd_active() {
     elapsed=$(( elapsed + 1 ))
   done
   printf '%s' "${st:-inactive}"
+  return 0
+}
+
+detect_mesh_ip() {
+  if ! command -v ip >/dev/null 2>&1; then
+    return 0
+  fi
+  ip -4 -o addr show 2>/dev/null | awk '
+    {
+      iface = $2
+      ip = ""
+      for (i = 1; i <= NF; i++) {
+        if ($i == "inet" && (i + 1) <= NF) {
+          ip = $(i + 1)
+          sub(/\/.*/, "", ip)
+          break
+        }
+      }
+      if (ip == "") next
+      split(ip, oct, ".")
+      is_mesh_ip = (oct[1] == 10) || (oct[1] == 100 && oct[2] >= 64 && oct[2] <= 127)
+      is_mesh_if = (iface ~ /^(tun|utun|easytier|et)/)
+      if (is_mesh_if && is_mesh_ip) {
+        print ip
+        exit
+      }
+    }
+  ' || true
+}
+
+wait_for_mesh_ip_brief() {
+  local max_sec="${1:-5}"
+  local elapsed=0
+  local found=""
+  while [[ "$elapsed" -lt "$max_sec" ]]; do
+    found="$(detect_mesh_ip)"
+    if [[ -n "$found" ]]; then
+      printf '%s' "$found"
+      return 0
+    fi
+    sleep 1
+    elapsed=$(( elapsed + 1 ))
+  done
+  printf '%s' ""
+  return 0
+}
+
+detect_virt_type() {
+  local raw=""
+  if command -v systemd-detect-virt >/dev/null 2>&1; then
+    raw="$(systemd-detect-virt 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -d '\r\n' || true)"
+    case "$raw" in
+      kvm|qemu)  printf '%s' "KVM"; return 0 ;;
+      openvz)    printf '%s' "OpenVZ"; return 0 ;;
+      lxc)       printf '%s' "LXC"; return 0 ;;
+      vmware)    printf '%s' "VMware"; return 0 ;;
+      microsoft) printf '%s' "Hyper-V"; return 0 ;;
+      xen)       printf '%s' "Xen"; return 0 ;;
+      none)      printf '%s' "bare-metal"; return 0 ;;
+      "")        ;;
+      *)         printf '%s' "$raw"; return 0 ;;
+    esac
+  fi
+  if [[ -e /proc/user_beancounters ]]; then
+    printf '%s' "OpenVZ"
+    return 0
+  fi
+  if [[ -r /sys/class/dmi/id/product_name ]]; then
+    raw="$(cat /sys/class/dmi/id/product_name 2>/dev/null | tr -d '\r\n' || true)"
+    case "$raw" in
+      *KVM*|*QEMU*|*Bochs*) printf '%s' "KVM"; return 0 ;;
+      *VMware*)             printf '%s' "VMware"; return 0 ;;
+      *VirtualBox*)         printf '%s' "VirtualBox"; return 0 ;;
+      *Hyper-V*)            printf '%s' "Hyper-V"; return 0 ;;
+      *Xen*)                printf '%s' "Xen"; return 0 ;;
+    esac
+  fi
+  printf '%s' "unknown"
+}
+
+check_port_443_free() {
+  if command -v ss >/dev/null 2>&1; then
+    if ss -tln 2>/dev/null | awk 'NR>1 {print $4}' | grep -Eq '(:|\.)443$'; then
+      printf '%s' "false"
+      return 0
+    fi
+    printf '%s' "true"
+    return 0
+  fi
+  if command -v netstat >/dev/null 2>&1; then
+    if netstat -tln 2>/dev/null | awk 'NR>2 {print $4}' | grep -Eq '(:|\.)443$'; then
+      printf '%s' "false"
+      return 0
+    fi
+    printf '%s' "true"
+    return 0
+  fi
+  if [[ -r /proc/net/tcp || -r /proc/net/tcp6 ]]; then
+    if awk 'NR>1 && $4=="0A" && $2 ~ /:01BB$/ { found=1; exit } END { exit !found }' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+      printf '%s' "false"
+      return 0
+    fi
+    printf '%s' "true"
+    return 0
+  fi
+  printf '%s' "true"
+}
+
+run_check_only() {
+  # Strictly read-only pre-flight check: no root required, no installs, no disk writes, no ICMP ping.
+  local os_label=""
+  if [[ -r /etc/os-release ]]; then
+    os_label="$(awk -F= '/^PRETTY_NAME=/{v=$2; gsub(/^"|"$/, "", v); print v; exit}' /etc/os-release 2>/dev/null || true)"
+  fi
+  if [[ -z "$os_label" ]]; then
+    os_label="$(uname -sr 2>/dev/null || printf 'unknown')"
+  fi
+
+  local arch_val=""
+  arch_val="$(uname -m 2>/dev/null || printf 'unknown')"
+
+  local virt_val=""
+  virt_val="$(detect_virt_type)"
+
+  local ram_total_mb="0"
+  local ram_avail_mb="0"
+  if [[ -r /proc/meminfo ]]; then
+    local mem_pair=""
+    mem_pair="$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^MemFree:/{f=$2} END{if(!a)a=f; printf "%d %d", int(t/1024), int(a/1024)}' /proc/meminfo 2>/dev/null || printf '0 0')"
+    ram_total_mb="$(printf '%s' "$mem_pair" | awk '{print $1}')"
+    ram_avail_mb="$(printf '%s' "$mem_pair" | awk '{print $2}')"
+  fi
+
+  local disk_free_gb="0.0"
+  if command -v df >/dev/null 2>&1; then
+    disk_free_gb="$(df -Pk / 2>/dev/null | awk 'NR==2 { printf "%.1f", $4/1048576 }' || printf '0.0')"
+  fi
+  [[ -z "$disk_free_gb" ]] && disk_free_gb="0.0"
+
+  local port_443_free=""
+  port_443_free="$(check_port_443_free)"
+
+  if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+    CHK_OS="$os_label" CHK_ARCH="$arch_val" CHK_VIRT="$virt_val" \
+    CHK_RAM_TOTAL="$ram_total_mb" CHK_RAM_AVAIL="$ram_avail_mb" \
+    CHK_DISK_FREE="$disk_free_gb" CHK_P443_FREE="$port_443_free" \
+    python3 - <<'PYEOF'
+import concurrent.futures
+import json
+import os
+import subprocess
+
+def run_curl(args, timeout=4):
+    try:
+        proc = subprocess.run(
+            ["curl", "-sS", "--connect-timeout", "2", "--max-time", "3"] + args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            text=True,
+        )
+        return proc.returncode, proc.stdout.strip()
+    except Exception:
+        return 1, ""
+
+def probe_geo():
+    info = {
+        "public_ip": "",
+        "country": "",
+        "city": "",
+        "asn": "",
+        "org": "",
+        "proxy": None,
+        "hosting": None,
+    }
+    rc, out = run_curl(["http://ip-api.com/json/?fields=status,query,country,city,as,org,isp,proxy,hosting"])
+    if rc == 0 and out:
+        try:
+            d = json.loads(out)
+            if d.get("status") == "success":
+                as_raw = str(d.get("as", "") or "").strip()
+                asn = as_raw.split()[0] if as_raw else ""
+                org = str(d.get("org", "") or d.get("isp", "") or "").strip()
+                if not org and as_raw:
+                    parts = as_raw.split(None, 1)
+                    org = parts[1] if len(parts) > 1 else as_raw
+                info["public_ip"] = str(d.get("query", "") or "").strip()
+                info["country"] = str(d.get("country", "") or "").strip()
+                info["city"] = str(d.get("city", "") or "").strip()
+                info["asn"] = asn
+                info["org"] = org
+                info["proxy"] = bool(d.get("proxy")) if "proxy" in d else None
+                info["hosting"] = bool(d.get("hosting")) if "hosting" in d else None
+                return info
+        except Exception:
+            pass
+    rc2, out2 = run_curl(["https://ipinfo.io/json"])
+    if rc2 == 0 and out2:
+        try:
+            d2 = json.loads(out2)
+            org_raw = str(d2.get("org", "") or "").strip()
+            parts = org_raw.split(None, 1)
+            asn = parts[0] if parts and parts[0].upper().startswith("AS") else ""
+            org = parts[1] if asn and len(parts) > 1 else org_raw
+            info["public_ip"] = str(d2.get("ip", "") or "").strip()
+            info["country"] = str(d2.get("country", "") or "").strip()
+            info["city"] = str(d2.get("city", "") or "").strip()
+            info["asn"] = asn
+            info["org"] = org
+            return info
+        except Exception:
+            pass
+    rc3, out3 = run_curl(["https://api.ipify.org"])
+    if rc3 == 0 and out3:
+        info["public_ip"] = out3.splitlines()[0].strip()
+    return info
+
+def probe_ai(url):
+    rc, out = run_curl(["-o", "/dev/null", "-w", "%{http_code}", url])
+    code = 0
+    if out.isdigit():
+        code = int(out)
+    ip_ok = (code > 0 and code not in (403, 451))
+    return {"http_code": code, "ip_ok": ip_ok}
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+    f_geo = ex.submit(probe_geo)
+    f_oai = ex.submit(probe_ai, "https://api.openai.com/v1/models")
+    f_ant = ex.submit(probe_ai, "https://api.anthropic.com/v1/messages")
+    f_xai = ex.submit(probe_ai, "https://api.x.ai/v1/models")
+    geo = f_geo.result()
+    ai_endpoints = {
+        "openai": f_oai.result(),
+        "anthropic": f_ant.result(),
+        "xai": f_xai.result(),
+    }
+
+try:
+    ram_total = int(os.environ.get("CHK_RAM_TOTAL", "0"))
+except Exception:
+    ram_total = 0
+try:
+    ram_avail = int(os.environ.get("CHK_RAM_AVAIL", "0"))
+except Exception:
+    ram_avail = 0
+try:
+    disk_free = float(os.environ.get("CHK_DISK_FREE", "0.0"))
+except Exception:
+    disk_free = 0.0
+
+report = {
+    "mode": "check-only",
+    "ok": True,
+    "public_ip": geo["public_ip"],
+    "country": geo["country"],
+    "city": geo["city"],
+    "asn": geo["asn"],
+    "org": geo["org"],
+    "proxy": geo["proxy"],
+    "hosting": geo["hosting"],
+    "virt": os.environ.get("CHK_VIRT", "unknown"),
+    "os": os.environ.get("CHK_OS", "unknown"),
+    "arch": os.environ.get("CHK_ARCH", "unknown"),
+    "ram_total_mb": ram_total,
+    "ram_avail_mb": ram_avail,
+    "disk_free_gb": disk_free,
+    "port_443_free": os.environ.get("CHK_P443_FREE", "true") == "true",
+    "ai_endpoints": ai_endpoints,
+}
+print("JSON_REPORT=" + json.dumps(report, separators=(",", ":"), ensure_ascii=False))
+PYEOF
+    return $?
+  fi
+
+  # Pure-shell fallback when python3 is absent (still strictly read-only & no ICMP ping)
+  local geo_json=""
+  local pub_ip="" country="" city="" asn="" org="" proxy_val="null" hosting_val="null"
+  local oai_code="0" ant_code="0" xai_code="0"
+  if command -v curl >/dev/null 2>&1; then
+    geo_json="$(curl -sS --connect-timeout 3 --max-time 4 "http://ip-api.com/json/?fields=status,query,country,city,as,org,isp,proxy,hosting" 2>/dev/null || true)"
+    if [[ -n "$geo_json" ]]; then
+      pub_ip="$(extract_json_str "$geo_json" "query")"
+      country="$(extract_json_str "$geo_json" "country")"
+      city="$(extract_json_str "$geo_json" "city")"
+      local as_raw=""
+      as_raw="$(extract_json_str "$geo_json" "as")"
+      asn="$(printf '%s' "$as_raw" | awk '{print $1}')"
+      org="$(extract_json_str "$geo_json" "org")"
+      [[ -z "$org" ]] && org="$(extract_json_str "$geo_json" "isp")"
+      local p_raw h_raw
+      p_raw="$(extract_json_raw "$geo_json" "proxy")"
+      h_raw="$(extract_json_raw "$geo_json" "hosting")"
+      [[ "$p_raw" == "true" || "$p_raw" == "false" ]] && proxy_val="$p_raw"
+      [[ "$h_raw" == "true" || "$h_raw" == "false" ]] && hosting_val="$h_raw"
+    fi
+    [[ -z "$pub_ip" ]] && pub_ip="$(curl -sS --connect-timeout 2 --max-time 3 "https://api.ipify.org" 2>/dev/null | tr -d '\r\n' || true)"
+    oai_code="$(curl -sS --connect-timeout 2 --max-time 3 -o /dev/null -w '%{http_code}' "https://api.openai.com/v1/models" 2>/dev/null || true)"
+    ant_code="$(curl -sS --connect-timeout 2 --max-time 3 -o /dev/null -w '%{http_code}' "https://api.anthropic.com/v1/messages" 2>/dev/null || true)"
+    xai_code="$(curl -sS --connect-timeout 2 --max-time 3 -o /dev/null -w '%{http_code}' "https://api.x.ai/v1/models" 2>/dev/null || true)"
+  fi
+  case "$oai_code" in [1-9][0-9][0-9]) ;; *) oai_code="0" ;; esac
+  case "$ant_code" in [1-9][0-9][0-9]) ;; *) ant_code="0" ;; esac
+  case "$xai_code" in [1-9][0-9][0-9]) ;; *) xai_code="0" ;; esac
+  local oai_ok="false" ant_ok="false" xai_ok="false"
+  [[ "$oai_code" -gt 0 && "$oai_code" -ne 403 && "$oai_code" -ne 451 ]] && oai_ok="true"
+  [[ "$ant_code" -gt 0 && "$ant_code" -ne 403 && "$ant_code" -ne 451 ]] && ant_ok="true"
+  [[ "$xai_code" -gt 0 && "$xai_code" -ne 403 && "$xai_code" -ne 451 ]] && xai_ok="true"
+
+  printf 'JSON_REPORT={"mode":"check-only","ok":true,"public_ip":"%s","country":"%s","city":"%s","asn":"%s","org":"%s","proxy":%s,"hosting":%s,"virt":"%s","os":"%s","arch":"%s","ram_total_mb":%s,"ram_avail_mb":%s,"disk_free_gb":%s,"port_443_free":%s,"ai_endpoints":{"openai":{"http_code":%s,"ip_ok":%s},"anthropic":{"http_code":%s,"ip_ok":%s},"xai":{"http_code":%s,"ip_ok":%s}}}\n' \
+    "$(json_escape "$pub_ip")" \
+    "$(json_escape "$country")" \
+    "$(json_escape "$city")" \
+    "$(json_escape "$asn")" \
+    "$(json_escape "$org")" \
+    "$proxy_val" \
+    "$hosting_val" \
+    "$(json_escape "$virt_val")" \
+    "$(json_escape "$os_label")" \
+    "$(json_escape "$arch_val")" \
+    "$ram_total_mb" \
+    "$ram_avail_mb" \
+    "$disk_free_gb" \
+    "$port_443_free" \
+    "$oai_code" "$oai_ok" \
+    "$ant_code" "$ant_ok" \
+    "$xai_code" "$xai_ok"
   return 0
 }
 
@@ -756,11 +1100,14 @@ emit_combined_json() {
   local egress_line="$2"
   local compute_json="${3:-}"
   local slot_reg_json="${4:-}"
+  local error_code="${5:-}"
+  local error_hint="${6:-}"
 
   if command -v python3 >/dev/null 2>&1; then
     RELAY_LINE="$relay_line" EGRESS_LINE="$egress_line" \
     COMPUTE_JSON="$compute_json" SLOT_REG_JSON="$slot_reg_json" \
     SETUP_MODE="$MODE" SETUP_LOG="$LOG_FILE" \
+    SETUP_ERR_CODE="$error_code" SETUP_ERR_HINT="$error_hint" \
     python3 - <<'PYEOF'
 import json
 import os
@@ -871,7 +1218,25 @@ if mode == "residential-node":
     report["compute"] = compute_obj
     report["slot_register"] = slot_reg_obj
 
-print("JSON_REPORT=" + json.dumps(report, separators=(",", ":")))
+err_code = os.environ.get("SETUP_ERR_CODE", "").strip()
+err_hint = os.environ.get("SETUP_ERR_HINT", "").strip()
+if not overall_ok:
+    if not err_code and mode == "residential-node":
+        if egress_obj is not None and not egress_obj.get("ok"):
+            err_code = "ERR_EGRESS_FAILED"
+            err_hint = "固定出口网关（443）部署或自检失败，请检查 443 端口占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
+        elif compute_obj is not None and not compute_obj.get("ok"):
+            err_code = "ERR_PAIRING_FAILED"
+            err_hint = "算力节点配对或服务启动失败：请确认一次性配对码未过期、路由器地址内网可达，重新生成配对码后重试。"
+        elif slot_reg_obj is not None and not slot_reg_obj.get("ok"):
+            err_code = "ERR_REGISTER_EGRESS_FAILED"
+            err_hint = "固定出口槽位自动入库路由器失败：请检查路由器版本与私网连通性，或查看 /tmp/cairn-setup-all.log 中的 HTTP 状态码。"
+    if err_code:
+        report["error_code"] = err_code
+    if err_hint:
+        report["error_hint"] = err_hint
+
+print("JSON_REPORT=" + json.dumps(report, separators=(",", ":"), ensure_ascii=False))
 sys.exit(0 if overall_ok else 1)
 PYEOF
     return $?
@@ -933,13 +1298,32 @@ PYEOF
   fi
 
   if [[ "$MODE" == "residential-node" ]]; then
-    local c_frag="${compute_json:-{\"ok\":false}}"
-    local s_frag="${slot_reg_json:-{\"ok\":false}}"
+    local c_frag="$compute_json"
+    [[ -z "$c_frag" ]] && c_frag='{"ok":false}'
+    local s_frag="$slot_reg_json"
+    [[ -z "$s_frag" ]] && s_frag='{"ok":false}'
     local c_ok s_ok
     c_ok="$(extract_json_raw "$c_frag" "ok")"
     s_ok="$(extract_json_raw "$s_frag" "ok")"
     [[ "$c_ok" != "true" || "$s_ok" != "true" ]] && overall_ok="false"
-    printf 'JSON_REPORT={"mode":"%s","ok":%s,"public_ip":"%s","relay":%s,"egress":%s,"compute":%s,"slot_register":%s,"log_file":"%s"}\n' \
+    local err_extra=""
+    if [[ "$overall_ok" != "true" ]]; then
+      if [[ -z "$error_code" ]]; then
+        if [[ "$e_ok" != "true" ]]; then
+          error_code="ERR_EGRESS_FAILED"
+          error_hint="固定出口网关（443）部署或自检失败，请检查 443 端口占用与 /tmp/cairn-setup-all.log。"
+        elif [[ "$c_ok" != "true" ]]; then
+          error_code="ERR_PAIRING_FAILED"
+          error_hint="算力节点配对或服务启动失败，请确认配对码未过期并重试。"
+        elif [[ "$s_ok" != "true" ]]; then
+          error_code="ERR_REGISTER_EGRESS_FAILED"
+          error_hint="固定出口槽位自动入库路由器失败，请检查路由器私网连通性与 /tmp/cairn-setup-all.log。"
+        fi
+      fi
+      [[ -n "$error_code" ]] && err_extra="${err_extra},\"error_code\":\"$(json_escape "$error_code")\""
+      [[ -n "$error_hint" ]] && err_extra="${err_extra},\"error_hint\":\"$(json_escape "$error_hint")\""
+    fi
+    printf 'JSON_REPORT={"mode":"%s","ok":%s,"public_ip":"%s","relay":%s,"egress":%s,"compute":%s,"slot_register":%s,"log_file":"%s"%s}\n' \
       "$(json_escape "$MODE")" \
       "$overall_ok" \
       "$(json_escape "$pub_ip")" \
@@ -947,7 +1331,8 @@ PYEOF
       "$egress_fragment" \
       "$c_frag" \
       "$s_frag" \
-      "$(json_escape "$LOG_FILE")"
+      "$(json_escape "$LOG_FILE")" \
+      "$err_extra"
   else
     printf 'JSON_REPORT={"mode":"%s","ok":%s,"public_ip":"%s","relay":%s,"egress":%s,"log_file":"%s"}\n' \
       "$(json_escape "$MODE")" \
@@ -989,8 +1374,18 @@ EOF
 main() {
   parse_args "$@"
 
+  if [[ "$CHECK_ONLY" == "1" ]]; then
+    run_check_only
+    exit $?
+  fi
+
   if [[ "$DRY_RUN" == "1" ]]; then
     print_dry_run
+    exit 0
+  fi
+
+  if [[ "$MODE" == "check" ]]; then
+    run_readonly_check
     exit 0
   fi
 
@@ -1012,6 +1407,8 @@ main() {
   local egress_report=""
   local compute_json=""
   local slot_reg_json=""
+  local err_code=""
+  local err_hint=""
 
   if [[ "$MODE" == "relay" || "$MODE" == "all" ]]; then
     local relay_script="${TMP_DIR}/${RELAY_SCRIPT_NAME}"
@@ -1035,6 +1432,11 @@ main() {
     local egress_script="${TMP_DIR}/${EGRESS_SCRIPT_NAME}"
     local egress_log="${TMP_DIR}/egress.log"
     if ! download_verified_script "$EGRESS_SCRIPT_NAME" "$EGRESS_SCRIPT_SHA256" "$egress_script"; then
+      if [[ "$MODE" == "residential-node" ]]; then
+        err_code="ERR_EGRESS_FAILED"
+        err_hint="固定出口网关安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
+        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
+      fi
       fail_with_log_tail "Failed to download or verify ${EGRESS_SCRIPT_NAME} from all 4 mirrors."
     fi
     local rc=0
@@ -1044,6 +1446,11 @@ main() {
     cat "$egress_log" >> "$LOG_FILE"
     egress_report="$(grep '^JSON_REPORT=' "$egress_log" | tail -n 1 || true)"
     if [[ "$rc" -ne 0 ]]; then
+      if [[ "$MODE" == "residential-node" ]]; then
+        err_code="ERR_EGRESS_FAILED"
+        err_hint="固定出口网关（443）部署或自检失败，请检查 443 端口是否被占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
+        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
+      fi
       fail_with_log_tail "Egress installer failed (exit=${rc})."
     fi
   fi
@@ -1052,6 +1459,9 @@ main() {
     local compute_script="${TMP_DIR}/${COMPUTE_SCRIPT_NAME}"
     local compute_log="${TMP_DIR}/compute.log"
     if ! download_verified_compute_script "$compute_script"; then
+      err_code="ERR_PAIRING_FAILED"
+      err_hint="算力节点安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
+      emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"not_installed"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
       fail_with_log_tail "Failed to download or verify ${COMPUTE_SCRIPT_NAME} from all 4 mirrors."
     fi
 
@@ -1073,15 +1483,28 @@ main() {
     local c_rc=0
     bash "$compute_script" "${comp_args[@]}" > "$compute_log" 2>&1 || c_rc=$?
     cat "$compute_log" >> "$LOG_FILE"
-    if [[ "$c_rc" -ne 0 ]]; then
-      fail_with_log_tail "Compute agent installer failed (exit=${c_rc})."
+
+    local mesh_ip=""
+    if [[ -n "$MESH_NAME" ]]; then
+      if [[ "$c_rc" -eq 0 ]]; then
+        mesh_ip="$(wait_for_mesh_ip_brief 5)"
+      else
+        mesh_ip="$(detect_mesh_ip)"
+      fi
     fi
 
     local agent_svc="unknown"
     local et_svc="skipped"
-    agent_svc="$(wait_for_systemd_active "cairn-compute-agent.service" 15)"
-    if [[ -n "$MESH_NAME" ]]; then
-      et_svc="$(wait_for_systemd_active "cairn-easytier.service" 15)"
+    if [[ "$c_rc" -eq 0 ]]; then
+      agent_svc="$(wait_for_systemd_active "cairn-compute-agent.service" 15)"
+      if [[ -n "$MESH_NAME" ]]; then
+        et_svc="$(wait_for_systemd_active "cairn-easytier.service" 15)"
+      fi
+    else
+      agent_svc="$(wait_for_systemd_active "cairn-compute-agent.service" 1)"
+      if [[ -n "$MESH_NAME" ]]; then
+        et_svc="$(wait_for_systemd_active "cairn-easytier.service" 1)"
+      fi
     fi
 
     local cfg_path="/etc/cairn-compute-agent/config.json"
@@ -1093,21 +1516,281 @@ main() {
     cfg_router_url="$(read_agent_config_field "$cfg_path" "router_url" 2>/dev/null || true)"
     [[ -z "$cfg_router_url" ]] && cfg_router_url="$ROUTER_URL"
 
+    if [[ -n "$MESH_NAME" && -z "$mesh_ip" ]]; then
+      err_code="ERR_MESH_NO_IP"
+      err_hint="等待 EasyTier 虚拟网卡 (tun0) 分配内网 IP 超时：请检查路由器「异地组网」中继白名单是否放行对应网络名、中继节点是否在线，或是否需要开启公共中转池。"
+    elif [[ "$c_rc" -ne 0 || "$agent_svc" != "active" || -z "$cfg_node_id" ]]; then
+      err_code="ERR_PAIRING_FAILED"
+      err_hint="算力节点配对或服务启动失败：请确认一次性配对码未过期（10 分钟有效）、路由器地址内网可达，重新生成配对码后重试。"
+    fi
+
     local c_ok="false"
-    if [[ "$agent_svc" == "active" && ( "$et_svc" == "active" || "$et_svc" == "skipped" ) ]]; then
+    if [[ "$c_rc" -eq 0 && "$agent_svc" == "active" && -n "$cfg_node_id" && ( "$et_svc" == "active" || "$et_svc" == "skipped" ) && ( -z "$MESH_NAME" || -n "$mesh_ip" ) ]]; then
       c_ok="true"
     fi
-    compute_json="{\"ok\":${c_ok},\"service\":\"$(json_escape "$agent_svc")\",\"easytier\":\"$(json_escape "$et_svc")\",\"node_id\":\"$(json_escape "$cfg_node_id")\",\"node_name\":\"$(json_escape "$cfg_node_name")\",\"router_url\":\"$(json_escape "$cfg_router_url")\"}"
+    compute_json="{\"ok\":${c_ok},\"service\":\"$(json_escape "$agent_svc")\",\"easytier\":\"$(json_escape "$et_svc")\",\"mesh_ip\":\"$(json_escape "$mesh_ip")\",\"node_id\":\"$(json_escape "$cfg_node_id")\",\"node_name\":\"$(json_escape "$cfg_node_name")\",\"router_url\":\"$(json_escape "$cfg_router_url")\"}"
+
+    if [[ "$c_ok" != "true" ]]; then
+      slot_reg_json='{"ok":false,"error":"skipped_due_to_compute_error","http_code":0}'
+      emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint" || true
+      fail_with_log_tail "Compute agent installer or mesh setup failed (exit=${c_rc}, error_code=${err_code})."
+    fi
 
     local slot_reg_file="${TMP_DIR}/slot-register.json"
     register_egress_slot "$slot_reg_file" || true
-    slot_reg_json="$(cat "$slot_reg_file" 2>/dev/null || printf '{"ok":false,"error":"read_failed"}')"
+    slot_reg_json="$(cat "$slot_reg_file" 2>/dev/null || printf '{"ok":false,"error":"read_failed","http_code":0}')"
     rm -f "$slot_reg_file"
+    if [[ "$(extract_json_raw "$slot_reg_json" "ok")" != "true" && -z "$err_code" ]]; then
+      err_code="ERR_REGISTER_EGRESS_FAILED"
+      err_hint="固定出口槽位自动入库路由器失败：请检查路由器是否运行最新版本且允许私网注册接口，或查看 /tmp/cairn-setup-all.log 中的 HTTP 状态码。"
+    fi
   fi
 
-  if ! emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json"; then
+  if ! emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint"; then
     fail_with_log_tail "One or more post-install health checks reported not-ok."
   fi
 }
 
-main "$@"
+check_systemd_state() {
+  local unit="$1"
+  if ! command -v systemctl >/dev/null 2>&1; then
+    printf '%s' "unknown"
+    return 0
+  fi
+  local st=""
+  st="$(systemctl is-active "$unit" 2>/dev/null || true)"
+  st="$(printf '%s' "$st" | tr -d '\r\n' | awk '{print $1}')"
+  if [[ -z "$st" ]]; then
+    printf '%s' "inactive"
+  else
+    printf '%s' "$st"
+  fi
+}
+
+ss_has_port() {
+  local ss_text="$1"
+  local proto="$2"
+  local target_port="$3"
+  local loopback_only="${4:-0}"
+  if [[ -z "$ss_text" ]]; then
+    printf '%s' "false"
+    return 0
+  fi
+  local matched=""
+  matched="$(printf '%s\n' "$ss_text" | awk -v pr="$proto" -v tp="$target_port" -v lo="$loopback_only" '
+    {
+      netid = tolower($1)
+      if (pr == "tcp" && netid !~ /^tcp/) next
+      if (pr == "udp" && netid !~ /^udp/) next
+      addr = $5
+      if (addr == "" || addr == "Local") next
+      port = addr
+      sub(/.*:/, "", port)
+      if (port != tp) next
+      if (lo == "1") {
+        host = addr
+        sub(/:[^:]*$/, "", host)
+        if (host != "127.0.0.1" && host != "[::1]" && host != "::1") next
+      }
+      print "true"
+      exit
+    }
+  ' 2>/dev/null || true)"
+  if [[ "$matched" == "true" ]]; then
+    printf '%s' "true"
+  else
+    printf '%s' "false"
+  fi
+}
+
+check_port_conflicts_from_ss() {
+  local ss_text="$1"
+  if [[ -z "$ss_text" ]]; then
+    printf '%s' "false"
+    return 0
+  fi
+  local conflict=""
+  conflict="$(printf '%s\n' "$ss_text" | awk '
+    {
+      line = $0
+      if (line !~ /users:\(\(/) next
+      addr = $5
+      if (addr == "" || addr == "Local") next
+      port = addr
+      sub(/.*:/, "", port)
+      if ((port == "11010" || port == "15898" || port == "15888") && line !~ /easytier/) {
+        print "true"; exit
+      }
+      if (port == "443" && line !~ /nginx/) {
+        print "true"; exit
+      }
+      if (port == "3128" && line !~ /squid/) {
+        print "true"; exit
+      }
+      if (port == "18620" && line !~ /cairn-compute/) {
+        print "true"; exit
+      }
+    }
+  ' 2>/dev/null || true)"
+  if [[ "$conflict" == "true" ]]; then
+    printf '%s' "true"
+  else
+    printf '%s' "false"
+  fi
+}
+
+find_easytier_cli_readonly() {
+  local cand=""
+  for cand in "${CAIRN_EASYTIER_CLI_BIN:-}" "/opt/easytier/easytier-cli" "/usr/local/bin/easytier-cli"; do
+    if [[ -n "$cand" && -f "$cand" && -x "$cand" ]]; then
+      printf '%s' "$cand"
+      return 0
+    fi
+  done
+  local from_path=""
+  from_path="$(command -v easytier-cli 2>/dev/null || true)"
+  if [[ -n "$from_path" && -f "$from_path" && -x "$from_path" ]]; then
+    printf '%s' "$from_path"
+    return 0
+  fi
+  return 1
+}
+
+count_easytier_peers_from_output() {
+  local raw="$1"
+  if [[ -z "$raw" ]]; then
+    printf '%s' "0"
+    return 0
+  fi
+  printf '%s\n' "$raw" | awk '
+    BEGIN { FS = "|"; c = 0; seen_hdr = 0 }
+    /^\|/ {
+      if (seen_hdr == 0) {
+        if (tolower($0) ~ /ipv4|hostname|cost/) {
+          seen_hdr = 1
+        }
+        next
+      }
+      row = tolower($0)
+      if (row ~ /local/) next
+      if (row ~ /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/ || row ~ /direct|relay|p2p/) {
+        c++
+      }
+    }
+    END { print c + 0 }
+  ' 2>/dev/null || printf '%s' "0"
+}
+
+probe_easytier_peer_count() {
+  local p15888="$1"
+  local p15898="$2"
+  local et_cli=""
+  et_cli="$(find_easytier_cli_readonly || true)"
+  if [[ -z "$et_cli" ]]; then
+    printf '%s' "0"
+    return 0
+  fi
+  local max_peers=0
+  local port=""
+  for port in 15888 15898; do
+    if [[ "$port" == "15888" && "$p15888" != "true" ]]; then
+      continue
+    fi
+    if [[ "$port" == "15898" && "$p15898" != "true" ]]; then
+      continue
+    fi
+    local out=""
+    if command -v timeout >/dev/null 2>&1; then
+      out="$(timeout 1 "$et_cli" -p "127.0.0.1:${port}" peer 2>/dev/null || true)"
+    else
+      out="$("$et_cli" -p "127.0.0.1:${port}" peer 2>/dev/null || true)"
+    fi
+    local cnt="0"
+    cnt="$(count_easytier_peers_from_output "$out")"
+    case "$cnt" in ''|*[!0-9]*) cnt=0 ;; esac
+    if [[ "$cnt" -gt "$max_peers" ]]; then
+      max_peers="$cnt"
+    fi
+  done
+  printf '%s' "$max_peers"
+}
+
+run_readonly_check() {
+  local ss_out=""
+  if command -v ss >/dev/null 2>&1; then
+    ss_out="$(ss -H -lntup 2>/dev/null || ss -H -lntu 2>/dev/null || ss -lntu 2>/dev/null || true)"
+  fi
+
+  local relay_svc relay_wd p11010_tcp p11010_udp p15898 relay_ok
+  relay_svc="$(check_systemd_state "easytier-relay")"
+  relay_wd="$(check_systemd_state "cairn-relay-watchdog.timer")"
+  p11010_tcp="$(ss_has_port "$ss_out" "tcp" "11010" "0")"
+  p11010_udp="$(ss_has_port "$ss_out" "udp" "11010" "0")"
+  p15898="$(ss_has_port "$ss_out" "tcp" "15898" "0")"
+  relay_ok="false"
+  if [[ "$relay_svc" == "active" && "$p11010_tcp" == "true" && "$p11010_udp" == "true" ]]; then
+    relay_ok="true"
+  fi
+
+  local ngx_svc sqd_svc p443 p3128 egress_ok
+  ngx_svc="$(check_systemd_state "nginx")"
+  sqd_svc="$(check_systemd_state "squid")"
+  p443="$(ss_has_port "$ss_out" "tcp" "443" "0")"
+  p3128="$(ss_has_port "$ss_out" "tcp" "3128" "1")"
+  egress_ok="false"
+  if [[ "$ngx_svc" == "active" && "$sqd_svc" == "active" && "$p443" == "true" && "$p3128" == "true" ]]; then
+    egress_ok="true"
+  fi
+
+  local comp_et_svc comp_agent_svc p15888 p18620 comp_ok
+  comp_et_svc="$(check_systemd_state "cairn-easytier")"
+  comp_agent_svc="$(check_systemd_state "cairn-compute-agent")"
+  p15888="$(ss_has_port "$ss_out" "tcp" "15888" "0")"
+  p18620="$(ss_has_port "$ss_out" "tcp" "18620" "0")"
+  comp_ok="false"
+  if [[ "$comp_agent_svc" == "active" ]]; then
+    comp_ok="true"
+  fi
+
+  local bbr_ok="false"
+  local cc_val=""
+  if [[ -r /proc/sys/net/ipv4/tcp_congestion_control ]]; then
+    cc_val="$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null | tr -d '\r\n' || true)"
+  elif command -v sysctl >/dev/null 2>&1; then
+    cc_val="$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null | tr -d '\r\n' || true)"
+  fi
+  [[ "$cc_val" == "bbr" ]] && bbr_ok="true"
+
+  local swap_ok="false"
+  if [[ -r /proc/swaps ]]; then
+    local sw_lines="0"
+    sw_lines="$(awk 'NF > 0 { c++ } END { print c + 0 }' /proc/swaps 2>/dev/null || printf '0')"
+    [[ "$sw_lines" -gt 1 ]] && swap_ok="true"
+  elif command -v swapon >/dev/null 2>&1; then
+    local sw_active=""
+    sw_active="$(swapon --show --noheadings 2>/dev/null || true)"
+    [[ -n "$sw_active" ]] && swap_ok="true"
+  fi
+
+  local f2b_ok="false"
+  [[ "$(check_systemd_state "fail2ban")" == "active" ]] && f2b_ok="true"
+
+  local unzip_ok="false"
+  command -v unzip >/dev/null 2>&1 && unzip_ok="true"
+
+  local port_conflicts="false"
+  port_conflicts="$(check_port_conflicts_from_ss "$ss_out")"
+
+  local et_peers="0"
+  et_peers="$(probe_easytier_peer_count "$p15888" "$p15898")"
+
+  printf 'JSON_REPORT={"mode":"check","readonly":true,"relay":{"ok":%s,"service":"%s","watchdog_timer":"%s","port_11010_tcp":%s,"port_11010_udp":%s,"port_15898_listen":%s},"egress":{"ok":%s,"nginx":"%s","squid":"%s","port_443_listen":%s,"port_3128_loopback":%s},"compute":{"ok":%s,"easytier_service":"%s","agent_service":"%s","port_15888_listen":%s,"port_18620_listen":%s},"bbr":%s,"swap":%s,"fail2ban":%s,"unzip":%s,"port_conflicts":%s,"easytier_peers":%s}\n' \
+    "$relay_ok" "$(json_escape "$relay_svc")" "$(json_escape "$relay_wd")" "$p11010_tcp" "$p11010_udp" "$p15898" \
+    "$egress_ok" "$(json_escape "$ngx_svc")" "$(json_escape "$sqd_svc")" "$p443" "$p3128" \
+    "$comp_ok" "$(json_escape "$comp_et_svc")" "$(json_escape "$comp_agent_svc")" "$p15888" "$p18620" \
+    "$bbr_ok" "$swap_ok" "$f2b_ok" "$unzip_ok" "$port_conflicts" "$et_peers"
+}
+
+if [[ "${CAIRN_SETUP_LIB_ONLY:-0}" != "1" ]]; then
+  main "$@"
+fi
