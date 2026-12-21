@@ -5,7 +5,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 # CairnOS EasyTier 私有中继端到端运维与部署 Skill（跨 AI 工具 · 多云通用版）
 
-本 Skill 适用于任意具备浏览器自动化或终端执行能力的 AI 编程/办公助手（包括但不限于 Antigravity、Claude Code、WorkBuddy、Cursor、Codex 等）。用户只需完成云平台账号注册并登录控制台，AI 即可按本 SOP 自动完成：**云主机选型与规格填报（支付前强制停步）→ 防火墙放行 → 极短一行命令标准化部署 → 成蹊 CairnOS 路由器接入与双端验收**。
+本 Skill 适用于任意具备浏览器自动化或终端执行能力的 AI 编程/办公助手（包括但不限于 Antigravity、Claude Code、WorkBuddy、Cursor、Codex 等）。按本 SOP 顺序执行：**Phase 0 浏览器接管与账号登录引导 → Phase 1 云主机选型与规格填报（支付前强制停步）与防火墙放行 → Phase 2 极短一行命令标准化部署 → Phase 3 成蹊 CairnOS 路由器接入与双端验收**。
 
 > **双源地址（GitHub 主源 + 腾讯云 COS 国内自有备选源，第一个打不开自动访问第二个）**：
 > - **Skill 文档**：
@@ -31,7 +31,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 启动本流程前，向用户确认以下 2~3 项信息（若用户已在开场消息中给出，直接进入执行，不重复追问）：
 
-1. **已注册并登录的云平台**：`阿里云` / `腾讯云` / `华为云` / `其他已有 Linux VPS（提供 SSH 信息）`；
+1. **目标云平台（可直接附购买页 / 控制台网址）**：`阿里云` / `腾讯云` / `华为云` / `其他已有 Linux VPS（提供 SSH 信息）`；若尚未在可被 AI 接管的浏览器登录，直接给平台名或网址即可，由 AI 按 Phase 0 引导登录；
 2. **目标场景与最近地域**：
    - `日常远程办公（1~2 人）` → 推荐 **腾讯云 Lighthouse 2核2G4M**（¥99/年，两年锁价）或 **阿里云 ECS 经济型 e 2核2G3M 不限流量**（¥99/年长期同价）；
    - `远程视频剪辑 / 多人大带宽突发` → 推荐 **阿里云轻量应用服务器 200M 峰值不限流量**（首年 ¥38–68）；
@@ -40,19 +40,21 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
    - 路由器局域网管理地址（如 `http://192.168.101.1`）**或** 组网网络名 `<your-network-name>`；
    - **最佳实践**：若用户提供路由器管理地址，AI 应优先使用浏览器自动化打开路由器后台 → **「异地组网」** 自动读取真实的组网网络名，避免用户手抄出错。
 
-### 跨 AI 工具标准开场模板（双源防失联，直接发给任意 AI 助手）
+### 发给客户 / WorkBuddy / 任意 AI 助手的一键开场模板（双源防失联）
 
 ```text
-请先完整阅读这份私有中继部署 Skill（第一个打不开就访问第二个国内备用源），并严格按里面的红线和步骤帮我操作：
+请先完整阅读这份私有中继部署 Skill（第一个打不开就访问第二个国内备用源），并严格按里面的红线和步骤（从 Phase 0 浏览器接管与登录引导开始）帮我操作：
 1. GitHub：https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md
 2. 国内备用（腾讯云 COS）：https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md
 
 我的信息：
-- 云平台：腾讯云 / 阿里云 / 华为云 / 已有 VPS（我已在浏览器登录好控制台）
+- 目标云平台或购买页/控制台网址：腾讯云 / 阿里云 / 华为云 / 已有 VPS（可直接粘贴网址，如 https://cloud.tencent.com/product/lighthouse）
 - 场景与地域：日常远程办公（或远程视频剪辑），离我最近的是 华南（广州/深圳）
 - 路由器管理地址或组网网络名：http://192.168.101.1（或直接填写组网网络名）
 
-注意：下单选好配置后停在支付页让我自己付款，严禁代点支付。
+执行要求：
+1. 先探测你能否通过浏览器插件直控我的日常 Chrome/Edge；若无法控制，请直接用你的内置浏览器打开上面的云平台网址，并提醒我打开侧边栏扫码登录，等我登录完成后再继续（如我不便使用内置浏览器或电脑控制，则切换为纯指引 + 一行命令模式）。
+2. 下单选好配置后必须停在支付确认页让我自己付款，严禁代点支付。
 ```
 
 ---
@@ -74,6 +76,31 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ---
 
+## Phase 0：浏览器接管与账号登录引导（三级优先级，防客户在普通 Chrome 登录后 AI 接管不到）
+
+> **为什么必须先对齐浏览器（防呆背景）**：
+> 客户习惯在自己日常的 Chrome / Edge 里先登录云账号，但实际落地时经常遇到：① 日常浏览器未安装 WorkBuddy / AI 浏览器插件；② WorkBuddy 或 AI 工具版本未更新；③ 未开启「电脑控制（Computer Use）」功能。结果 AI 根本看不到也操作不了用户自己打开的页面。因此**在进入 Phase 1 采购与控制台操作前，必须先按以下三级优先级确认浏览器接管方式**（已有 VPS 走纯 SSH 时可跳过本阶段）。
+
+### 三级优先级决策（严格优先前两种，兼顾成功率与用户安全顾虑）
+
+1. **优先级 1（首选 · 日常浏览器插件直控）**：
+   - 先探测当前 AI 工具是否已连接用户日常 Chrome / Edge 的浏览器插件（如 WorkBuddy 浏览器扩展）；
+   - 若已连通，直接接管用户日常浏览器标签页操作（免重复登录，且对担心内置浏览器安全的用户最友好）。
+2. **优先级 2（标准通用 · AI 内置浏览器 + 提醒打开侧边栏登录）**：
+   - 若日常浏览器未装插件或无法接管，**请用户将目标云平台购买页或控制台网址发给 AI（或由 AI 按所选平台直接打开下方官方网址）**，由 AI 在**内置浏览器**中打开该页面：
+     - 腾讯云 Lighthouse：`https://cloud.tencent.com/product/lighthouse`
+     - 阿里云轻量应用服务器：`https://www.aliyun.com/product/swas`
+     - 阿里云 ECS：`https://www.aliyun.com/product/ecs`
+     - 华为云 Flexus L：`https://www.huaweicloud.com/product/flexus-l.html`
+   - 打开页面后，**必须明确提醒用户**（参考话术）：
+     > 「我已在内置浏览器中为你打开了云平台页面，**请打开侧边栏查看内置浏览器页面，在里面扫码登录你的云账号，登录完成后告诉我一声**。」
+   - 确认用户登录成功、页面已进入控制台登录态后，再继续 Phase 1 选型配单、停步支付与后续部署。
+3. **优先级 3（最后兜底 · 电脑控制 / 零接管纯指引辅助）**：
+   - 仅当以上两种方式均不可用、且用户已开启「电脑控制（Computer Use）」功能时，才使用电脑控制操作桌面浏览器（同样严格遵守支付前停步红线）；
+   - 若用户出于安全考虑不愿使用内置浏览器或电脑控制，则直接切换为 **「人工点击 + AI 提供 400 字节一行命令」的零接管辅助模式**：AI 逐步给出选型规格、Debian 12 镜像与防火墙 11010 放行清单由用户点击，随后提供 Phase 2 的一行部署命令并协助核验结果。
+
+---
+
 ## Phase 1：多云平台选型矩阵与差异化采购 / 防火墙 / 执行 SOP
 
 ### 1.1 云主机选型决策矩阵
@@ -92,7 +119,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ### 1.2 平台 A：阿里云（SWAS 轻量 200M / ECS 99 元）
 
-1. **采购操作（浏览器自动化操作用户已登录的阿里云控制台）**：
+1. **采购操作（完成 Phase 0 浏览器接管与登录后操作阿里云控制台）**：
    - 轻量 200M 入口：`https://www.aliyun.com/product/swas`（定位 200M 峰值不限流量套餐卡片）；ECS 99 元入口：阿里云官网 99 元活动页（2核2G / 3M 固定带宽 / 不限流量）。
    - 选择离主力路由器最近的国内地域（如 **华南 1（深圳）**、华东 1（杭州）、华北 2（北京））。
    - 点击 **「立即购买」** 打开右侧配置抽屉。
@@ -114,7 +141,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ### 1.3 平台 B：腾讯云（Lighthouse 2核2G4M 99 元两年锁价）
 
-1. **采购操作（浏览器自动化操作用户已登录的腾讯云控制台）**：
+1. **采购操作（完成 Phase 0 浏览器接管与登录后操作腾讯云控制台）**：
    - 打开 `https://cloud.tencent.com/product/lighthouse`（或腾讯云轻量应用服务器秒杀/特惠页），选择 **2核2G / 4M 峰值 / 300GB 月流量（¥99/年，可同价续费 1 次）**。
    - 选择离主力路由器最近的地域（如广州 / 上海 / 北京）。
    - 镜像区切换为 **「系统镜像」** → 选择纯净 **Debian 12**。
@@ -130,7 +157,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ### 1.4 平台 C：华为云（Flexus 应用服务器 L 实例 2核2G3M）
 
-1. **采购操作（浏览器自动化操作用户已登录的华为云控制台）**：
+1. **采购操作（完成 Phase 0 浏览器接管与登录后操作华为云控制台）**：
    - 打开华为云 Flexus 应用服务器 L 实例购买页，选择 **2核2G / 3M / 400GB 月** 套餐与最近地域（如华南-广州、华东-上海）。
    - 系统镜像选择纯净 **Debian 12**。
    - 核对价格与规格后，**强制停步在订单支付确认页**，由用户亲自完成付款。
