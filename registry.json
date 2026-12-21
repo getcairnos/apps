@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-21T23:06:00Z",
+  "updated_at": "2026-12-21T23:15:04Z",
   "mirrors": [
     "https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/apps"
   ],
@@ -25,13 +25,13 @@
     {
       "id": "native-remote-lan",
       "name": "异地组网",
-      "version": "1.4.4",
+      "version": "1.4.5",
       "category": "network",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.4/native-remote-lan-1.4.4-arm64.tar.gz",
-      "sha256": "127e89b5441716f80220afd996c2af7fb5cbb1bf8e0d4c17c9179cd17a099b05",
-      "size_bytes": 3287577,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.5/native-remote-lan-1.4.5-arm64.tar.gz",
+      "sha256": "4900e500e203ee849bc1e7a30e988d298ceffb8556541b38e9b8b2ac17728cf9",
+      "size_bytes": 3295534,
       "license": "MIT",
       "description": "基于纯 Go WireGuard 协议的异地组网与内网互联插件，支持中心/分支/双路由配对、X25519 密钥与扫码签发、多中继延迟拨测切换、访问控制 ACL 及白盒快照撤回。",
       "homepage": "https://github.com/getcairnos/apps"
