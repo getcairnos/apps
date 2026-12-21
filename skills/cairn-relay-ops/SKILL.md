@@ -23,7 +23,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 ## 安全、支付与合规硬红线（最高优先级，严禁触碰）
 
 1. **绝不替用户点击最终支付 / 扣款按钮**：涉及云厂商下单购买时，AI 完成地域、规格、镜像与协议勾选后，**必须停留在最终下单 / 支付确认页**，向用户清晰汇报地域、配置、镜像与应付金额，由用户本人核对并扫码完成付款。
-2. **绝不裸跑 EasyTier 公共转发**：EasyTier 默认会对所有虚拟网开放转发。部署脚本**强制**要求传入 `--whitelist '<your-network-name>'`（推荐，云主机零密钥留存）或 `--private-network` + `--private-secret`（`--private-mode true`）；未传访问控制参数或传入 `--whitelist '*'` 时脚本会直接报错退出。
+2. **绝不裸跑 EasyTier 公共转发**：EasyTier 默认会对所有虚拟网开放转发。部署脚本**强制**要求传入 `--whitelist 'YOUR_NETWORK_NAME'`（推荐，云主机零密钥留存）或 `--private-network` + `--private-secret`（`--private-mode true`）；未传访问控制参数或传入 `--whitelist '*'` 时脚本会直接报错退出。
 3. **境内节点绝不挂域名开公网网页 / API**：纯 IP 仅跑 EasyTier 中继端口即可；一旦在中继机绑定域名对外提供 Web 页面或公开 API，将触发 ICP 备案与 30 日内公安联网备案义务。
 4. **3389 / 22 等管理口严禁直接暴露公网 + 日志留痕**：内网机器的远程桌面（3389）与 SSH（22）严禁直接做公网端口映射，应仅允许通过组网私网网段访问；中继机本机 SSH 配合 Fail2Ban（脚本已自动配置）或安全组来源限制；涉及企业/客户资料的远控场景应开启 MFA 与操作日志留存。
 5. **国内业务中继优先部署在境内就近地域**：国内多机管理与远程桌面中继优先选境内云厂商就近地域，降低延迟并避免不必要的跨境绕路。
@@ -44,7 +44,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 请先读这份 CairnOS 私有中继部署 Skill（第一个打不开就读第二个），并严格按红线帮我部署：
 1. https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md
 2. https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md
-我的情况：云平台=<阿里云/腾讯云/华为云/已有VPS>，状态=<未买/已买>，所在城市=<如深圳>，路由器=<http://192.168.101.1 或组网网络名>。下单选好后停在付款页让我自己付。
+我的情况：云平台=【阿里云/腾讯云/华为云/已有VPS】，状态=【未买/已买】，所在城市=【如深圳】，路由器=【http://192.168.101.1 或组网网络名】。下单选好后停在付款页让我自己付。
 ```
 
 ---
@@ -84,6 +84,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 3. **优先级 3（最后兜底 · 电脑控制 / 零接管纯指引）**：
    - 仅当前两者均不可用且已开电脑控制时才使用（同样严格遵守支付前停步红线）；若用户不愿授权浏览器控制，直接切为「人工点击 + AI 提供极短一行命令」辅助模式。
 
+> **【硬指令】严禁留在控制台手点防火墙/命令助手！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，**第一步也必须直接打开 CloudShell**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才允许降级回 Tier 3 控制台 WebUI！
+
 ---
 
 ## Phase 1：多云平台选型与采购规范（支付前强制停步）
@@ -107,6 +109,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ## 三档提速通道选择（强制优先级：CloudShell 15s 极速 > SSH > 网页点点点）
 
+> **【硬指令】严禁留在控制台手点防火墙/命令助手！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，**第一步也必须直接打开 CloudShell**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才允许降级回 Tier 3 控制台 WebUI！
+
 实例就绪后（或用户已买好服务器），**严格按以下三档顺序选择防火墙放行与脚本执行通道**，彻底告别低效的控制台逐页点击：
 
 ### Tier 1（首选 · 15 秒极速通道）：CloudShell 零 AK/SK 一键编排（阿里云 / 腾讯云优先）
@@ -118,20 +122,22 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 1. **直达地址**：在已登录阿里云的浏览器直接打开 `https://shell.aliyun.com`（自动鉴权、零 AK/SK、零 MFA，约 10–15 秒就绪）。
 2. **终端交互避坑（必读）**：
    - CloudShell 终端位于同源 `./term` iframe 内，采用 xterm.js Canvas 渲染（`.xterm-rows` DOM 无文本 → **必须通过单张清晰截图读取终端输出**，因此务必保持打印输出简短精炼）。
-   - 页面右上角默认地域为上海，**所有 `aliyun` 命令必须同时显式传入 `--region <REGION_ID> --RegionId <REGION_ID>`**（例如 `cn-shenzhen`、`cn-hangzhou`、`cn-beijing`）。
+   - 页面右上角默认地域为上海，**所有 `aliyun` 命令必须同时显式传入 `--region YOUR_REGION_ID --RegionId YOUR_REGION_ID`**（例如 `cn-shenzhen`、`cn-hangzhou`、`cn-beijing`）。
    - 执行安装脚本时**务必将冗长安装日志重定向到 `/tmp/cairn-setup.log 2>&1`**，仅打印单行 `JSON_REPORT`（约 220–280 字节；失败时仅打最后 15 行错误），避免触发云助手 24 KB API 截断或 WebUI ~400 字符弹窗截断。
 3. **阿里云轻量应用服务器（`aliyun swas-open` 已验证命令）**：
+   > **提示**：执行前请先将命令中的 `YOUR_REGION_ID`、`YOUR_NETWORK_NAME`、`YOUR_HOSTNAME`、`YOUR_INSTANCE_ID` 替换为用户提供的实际值（`YOUR_*` 均为纯大写占位符）。
    ```bash
-   REGION="cn-shenzhen"   # 替换为实际地域 ID
-   NET_NAME="<your-network-name>"
-   RELAY_HOST="cairn-relay-sz"
+   set +H                         # 关闭交互式 Bash 历史扩展，防止 CMD 内的 '!/' 触发 event not found
+   REGION="YOUR_REGION_ID"        # 替换为实际地域 ID，例如 cn-shenzhen
+   NET_NAME="YOUR_NETWORK_NAME"   # 替换为真实组网网络名
+   RELAY_HOST="YOUR_HOSTNAME"     # 按地域命名，例如 cairn-relay-sz
 
    # 1. 查询轻量实例 ID 与公网 IP
    aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" \
      | python3 -c 'import sys,json; [print(i["InstanceId"], i.get("InstanceName"), i.get("PublicIpAddress")) for i in json.load(sys.stdin).get("Instances",[])]'
 
    # 2. 1 次调用同时放行 TCP+UDP 11010（参数名是 --Port，不是 --PortRange；单端口必须写 "11010"，严禁写 "11010/11010"，否则 SWAS 返回 InvalidPort.ValueNotSupported）
-   INST_ID="<INSTANCE_ID>"
+   INST_ID="YOUR_INSTANCE_ID"
    aliyun swas-open CreateFirewallRule \
      --region "$REGION" --RegionId "$REGION" \
      --InstanceId "$INST_ID" \
@@ -139,7 +145,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
      --Remark "CairnOS EasyTier Relay"
 
    # 3. 通过 RunCommand 执行部署（--Name 必填；日志重定向仅打 JSON_REPORT，防 24KB/400 字符截断）
-   CMD="G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in \"\$G\" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh \"https://gh-proxy.org/\$G\" \"https://cdn.gh-proxy.com/\$G\"; do curl -fsSL --connect-timeout 5 -m 15 \"\$U\" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '${NET_NAME}' --hostname '${RELAY_HOST}' >/tmp/cairn-setup.log 2>&1; RC=\$?; grep -m1 '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit \$RC"
+   CMD="G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in \"\$G\" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh \"https://gh-proxy.org/\$G\" \"https://cdn.gh-proxy.com/\$G\"; do curl -fsSL --connect-timeout 5 -m 15 \"\$U\" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '${NET_NAME}' --hostname '${RELAY_HOST}' > /tmp/cairn-setup.log 2>&1; RC=\$?; grep -E '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit \$RC"
    INVOKE_ID=$(aliyun swas-open RunCommand \
      --region "$REGION" --RegionId "$REGION" \
      --InstanceId "$INST_ID" \
@@ -190,6 +196,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
    - **实机已验证致命坑**：腾讯云 CloudShell 预装的 `tccli`（`3.0.961.1`）与预装的 `tencentcloud-sdk-python`（`3.0.1429`）不兼容，执行直接报错 `module 'tccli.options_define' has no attribute 'RequestClient'` 且**退出码仍返回 `0`**！
    - **零安装标准解法（强制首选）**：**不要默认依赖 `tccli`**，直接使用 **`python3` + 预装的 `tencentcloud-sdk-python`**，自动读取 CloudShell 注入的环境变量 `TENCENTCLOUD_SECRET_ID`、`TENCENTCLOUD_SECRET_KEY`、`TENCENTCLOUD_TOKEN`（仅当确需 CLI 时才可选 `pip install -U tccli` 兜底）。
 4. **腾讯云 Lighthouse + TAT 完整零安装 Python 编排（实机语法已校验）**：
+   > **提示**：执行前请将代码中的 `YOUR_REGION_ID`、`YOUR_NETWORK_NAME`、`YOUR_HOSTNAME` 替换为用户提供的实际值。
    ```bash
    python3 - <<'PY'
    import base64, json, os, time
@@ -197,9 +204,9 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
    from tencentcloud.lighthouse.v20200324 import lighthouse_client, models as lh_models
    from tencentcloud.tat.v20201028 import tat_client, models as tat_models
 
-   REGION = "ap-guangzhou"          # 替换为实际地域（如 ap-shanghai / ap-beijing）
-   NET_NAME = "<your-network-name>" # 替换为真实组网网络名
-   RELAY_HOST = "cairn-relay-gz"    # 按地域命名
+   REGION = "YOUR_REGION_ID"        # 替换为实际地域（如 ap-guangzhou / ap-shanghai / ap-beijing）
+   NET_NAME = "YOUR_NETWORK_NAME"   # 替换为真实组网网络名
+   RELAY_HOST = "YOUR_HOSTNAME"     # 按地域命名（如 cairn-relay-gz）
 
    cred = credential.Credential(
        os.environ["TENCENTCLOUD_SECRET_ID"],
@@ -231,8 +238,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
        "for U in \"$G\" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh "
        "\"https://gh-proxy.org/$G\" \"https://cdn.gh-proxy.com/$G\"; do "
        "curl -fsSL --connect-timeout 5 -m 15 \"$U\" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && "
-       f"bash /tmp/s.sh --whitelist '{NET_NAME}' --hostname '{RELAY_HOST}' >/tmp/cairn-setup.log 2>&1; "
-       "RC=$?; grep -m1 '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit $RC"
+       f"bash /tmp/s.sh --whitelist '{NET_NAME}' --hostname '{RELAY_HOST}' > /tmp/cairn-setup.log 2>&1; "
+       "RC=$?; grep -E '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit $RC"
    )
    tat = tat_client.TatClient(cred, REGION)
    run_req = tat_models.RunCommandRequest()
@@ -287,7 +294,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
   - **阿里云轻量防火墙**：点 **`+ 新增规则`** 添加第 2 行（UDP 11010）时，「源 IP / 限制来源」输入框**不会自动带入 `0.0.0.0/0`**，必须手动补填，否则底部「确定」按钮灰显禁用。
   - **阿里云命令助手（Monaco 编辑器 + 400 字符截断避坑）**：
     - 许多云控制台脚本编辑器默认预填了 `#!/bin/bash\n`，粘贴/输入命令前**务必先 `Ctrl+A` → `Backspace/Delete` 清空编辑器**，防止残留字符拼接到命令末尾（如 `'cairn-relay-sz'#!/bin/bash`）。
-    - **严禁粘贴完整脚本或 12 KB+ 超长 Base64**（会静默截断或破坏 `EOF` 缩进），且命令助手 WebUI 结果弹窗仅展示前 **~400 字符** stdout——必须直接执行 Phase 2 中已自带 `>/tmp/cairn-setup.log 2>&1` 重定向的极短单行命令，让 stdout 仅输出约 250 字符的 `JSON_REPORT`，一步验收免二次下发命令。
+    - **严禁粘贴完整脚本或 12 KB+ 超长 Base64**（会静默截断或破坏 `EOF` 缩进），且命令助手 WebUI 结果弹窗仅展示前 **~400 字符** stdout——必须直接执行 Phase 2 中已自带 `> /tmp/cairn-setup.log 2>&1; RC=$?; grep -E '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit $RC` 重定向的极短单行命令，让 stdout 仅输出约 250 字符的 `JSON_REPORT`，一步验收免二次下发命令。
+    - **阿里云 `ResetSystem` 云端历史残留提示**：阿里云轻量 `ResetSystem` 重装系统会彻底清空磁盘，但**不会清空云端「命令助手」的历史执行记录**；看到旧记录不要误判为非纯净系统，直接按用户要求执行幂等部署即可。
   - **华为云 Flexus L 必做避坑**：放行 TCP/UDP `11010` 后，必须进入关联 ECS 的 **「网卡」** 详情页手动**关闭「源/目的地址检查」**（Source/Destination Check），否则隧道能握手但跨机业务转发会被云底层丢弃！
 
 ---
@@ -299,19 +307,19 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ### 标准部署命令（推荐：白名单模式，云主机零密钥留存）
 
-将 `<your-network-name>` 替换为成蹊 CairnOS 路由器「异地组网」中的真实网络名，`<relay-hostname>` 按地域命名（如 `cairn-relay-sz`、`cairn-relay-gz`、`cairn-relay-sh`）：
+> **提示**：执行前务必将命令中的 `YOUR_NETWORK_NAME`、`YOUR_HOSTNAME`（以及下文可选参数中的 `YOUR_*`）替换为用户提供的实际值（`YOUR_NETWORK_NAME` 为成蹊 CairnOS 路由器「异地组网」中的真实网络名，`YOUR_HOSTNAME` 按地域命名，如 `cairn-relay-sz`、`cairn-relay-gz`、`cairn-relay-sh`）：
 
 ```bash
-G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in "$G" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh "https://gh-proxy.org/$G" "https://cdn.gh-proxy.com/$G"; do curl -fsSL --connect-timeout 5 -m 15 "$U" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '<your-network-name>' --hostname 'cairn-relay-sz' >/tmp/cairn-setup.log 2>&1; RC=$?; grep -m1 '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit $RC
+G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in "$G" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh "https://gh-proxy.org/$G" "https://cdn.gh-proxy.com/$G"; do curl -fsSL --connect-timeout 5 -m 15 "$U" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist 'YOUR_NETWORK_NAME' --hostname 'YOUR_HOSTNAME' > /tmp/cairn-setup.log 2>&1; RC=$?; grep -E '^JSON_REPORT=' /tmp/cairn-setup.log || tail -n 15 /tmp/cairn-setup.log; exit $RC
 ```
 
 - 命令内置 **GitHub Raw → 腾讯云 COS 国内自有源 → `gh-proxy.org` → `cdn.gh-proxy.com`** 四级自动回退（连接超时 5s 自动切下一源）、`^#!/` Shebang 校验（防止错误页被误执行），以及 **日志重定向防截断**（完整日志落盘 `/tmp/cairn-setup.log`，stdout 仅输出约 250 字符的 `JSON_REPORT`，兼容命令助手 WebUI ~400 字符弹窗上限与云 API 24 KB 上限；非 `root` 账号执行时将 `bash /tmp/s.sh` 改为 `sudo bash /tmp/s.sh`）。
 - **常用可选参数**（追加在 `bash /tmp/s.sh` 末尾，与脚本源码 100% 一致）：
-  - 单网络私有模式（密钥写入 `0600` 权限 `/etc/cairn-relay/easytier.env`，不暴露在命令行）：`--private-network '<your-network-name>' --private-secret '<your-network-secret>'`
+  - 单网络私有模式（密钥写入 `0600` 权限 `/etc/cairn-relay/easytier.env`，不暴露在命令行）：`--private-network 'YOUR_NETWORK_NAME' --private-secret 'YOUR_NETWORK_SECRET'`
   - 自定义监听端口（如与同机算力节点共存避开 `11010`）：`--port 11020`
   - 额外开启 WebSocket 端口（需同步在防火墙放行对应 TCP 端口）：`--ws-port 11011`
   - 自定义本地 RPC 端口（默认 `15898`）：`--rpc-port 15898`
-  - 外网中继带宽上限（字节/秒）：`--bps-limit <bytes_per_sec>`
+  - 外网中继带宽上限（字节/秒）：`--bps-limit YOUR_BPS_LIMIT`
   - 指定 EasyTier 版本（默认 `2.6.4`）或镜像区域（默认 `auto`）：`--version 2.6.4 --region auto`
   - 只探测不改系统（演练模式）：`--dry-run`
 
@@ -326,9 +334,9 @@ G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-rel
 5. `fail2ban`: `active`（Debian 12 自动启用 `backend = systemd`）
 6. `watchdog`: `active`（每 2 分钟巡检自愈）
 
-同时记录输出中的 `peer_uris`：
+同时记录输出中的 `peer_uris`（将 `YOUR_SERVER_IP` 替换为 `JSON_REPORT` 返回的实际 `public_ip`）：
 ```text
-udp://<SERVER_IP>:11010,tcp://<SERVER_IP>:11010
+udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
 ```
 
 ---
@@ -338,9 +346,9 @@ udp://<SERVER_IP>:11010,tcp://<SERVER_IP>:11010
 1. **路由器后台配置（浏览器自动化或引导用户操作）**：
    - 登录成蹊 CairnOS 管理后台 → **「异地组网」**（EasyTier）。
    - **关闭或移除慢速公共中继节点**（避免流量回退到拥堵的公共中转）。
-   - 在自定义中继节点（Peers）中填入 Phase 2 输出的 `peer_uris`：
+   - 在自定义中继节点（Peers）中填入 Phase 2 输出的 `peer_uris`（`YOUR_SERVER_IP` 为 `JSON_REPORT` 返回的实际公网 IP）：
      ```text
-     udp://<SERVER_IP>:11010,tcp://<SERVER_IP>:11010
+     udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
      ```
    - 如遇跨运营商网络分片丢包，可将虚拟网卡 MTU 调至 **1380–1420**（避免默认 1500 分片）。
    - 保存并应用配置，刷新页面确认持久化生效。
