@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-21T03:45:18Z",
+  "updated_at": "2026-12-21T04:16:18Z",
   "mirrors": [],
   "plugins": [
     {
@@ -289,13 +289,13 @@
     {
       "id": "native-alert-relay",
       "name": "告警通知 Webhook 桥接",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "category": "automation",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-alert-relay-v1.0.4/native-alert-relay-1.0.4-arm64.tar.gz",
-      "sha256": "534208b1e92b44d4384782bb8c96e1ca435350b6249ea0b069f85b012f32bbd6",
-      "size_bytes": 3662339,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-alert-relay-v1.0.5/native-alert-relay-1.0.5-arm64.tar.gz",
+      "sha256": "7946a85773f29a366daf11526b22b70252de376384bff33c887c0f35ed701fab",
+      "size_bytes": 3663909,
       "license": "MIT",
       "description": "统一聚合转发系统与业务告警至企业微信、飞书、钉钉、Bark、Telegram 或通用 Webhook，支持加签与投递记录审计。",
       "homepage": "https://github.com/getcairnos/apps"
