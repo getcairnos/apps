@@ -391,6 +391,7 @@ main() {
     --region "$TARGET_REGION" \
     --RegionId "$TARGET_REGION" \
     --InstanceId "$TARGET_IID" \
+    --Name "cairn-server-setup" \
     --Type RunShellScript \
     --Timeout 300 \
     --WorkingDir /root \
