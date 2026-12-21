@@ -7,6 +7,19 @@
 
 ---
 
+## 极速 1 行总控入口（推荐优先使用 `ali.sh` / `setup.sh`）
+
+> 如需最快速度零踩坑完成部署，**优先使用官方 1 行确定性总控脚本**（内置 SHA-256 校验、防误操作护栏、脱敏单行 `JSON_REPORT`；极简 AI 专版指南：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/guide.md`）：
+> - **阿里云轻量（CloudShell `https://shell.aliyun.com`，自动查实例 + 放行防火墙 + 远端部署 + 轮询解码）**：
+>   - 场景 A 私有中继：`curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/ali.sh | bash -s -- relay YOUR_NET_NAME`
+>   - 场景 B 固定出口网关：`curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/ali.sh | bash -s -- egress`
+>   - 场景 C 一机多用：`curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/ali.sh | bash -s -- all YOUR_NET_NAME`
+> - **任意其他 Linux 服务器（SSH / 网页终端，先放行 `11010` / `443`）**：
+>   - `curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh | sudo bash -s -- --mode all --whitelist YOUR_NET_NAME`（单场景改 `--mode relay` 或 `--mode egress`）
+> - *GitHub 备用源*：`https://raw.githubusercontent.com/getcairnos/apps/main/scripts/ali.sh`、`https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh`、`https://raw.githubusercontent.com/getcairnos/apps/main/guides/guide.md`。
+
+---
+
 ## 小白万能 4 行开场提示词（直接复制发给任意 AI 助手）
 
 将下方中文方括号 `【...】` 里的内容替换成你的实际情况，直接发给你手头的任意 AI 工具（WorkBuddy / Claude / DeepSeek / 豆包 / 通义千问 / Cursor 均可）：
