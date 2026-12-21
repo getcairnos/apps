@@ -50,12 +50,14 @@
 | **模式一：自动执行快车道（首选）** | 具备浏览器操控或本机终端能力的 AI（如 WorkBuddy、Claude Code、Cursor 等） | 按速度从快到慢零打扰推进：<br>1. **CloudShell 快车道（15–40 秒）**：阿里云（Tier 1A，免二次验证）→ 腾讯云（Tier 1B，首次微信扫一次身份验证）→ GCP（`gcloud` / Cloud Shell）；免配置 AK/SK，直接用官方 CLI 2 秒放行防火墙并执行一键脚本；<br>2. **SSH 直连通道（20–30 秒）**：用户已有 VPS 且提供连接方式时直接执行；<br>3. **网页终端兜底（2–4 分钟）**：无 CloudShell 的云厂商通过浏览器网页 VNC/Workbench 执行。 |
 | **模式二：分步对话引导模式** | 纯对话型网页/App AI（如 DeepSeek、豆包、通义千问、ChatGPT 网页版等） | AI 每次只给用户 **1 个明确步骤 + 1 条极短复制命令**；用户粘贴执行后，仅把**脱敏状态行**（如 `JSON_REPORT=...`）发回给 AI，AI 核对绿灯后再进入下一步。 |
 
-### AI 自动执行与运维防呆铁律（4 条必守）
+### AI 自动执行与运维防呆铁律（6 条必守）
 
-1. **遇服务异常禁手写 `sed` 改 systemd，直接幂等重跑官方脚本**：CloudShell 截屏 OCR 易误读参数字符，手改 systemd 单元文件极易误伤可执行文件路径引发 `203/EXEC`；凡配置或服务异常，直接重跑最新版幂等官方脚本一键覆盖自愈。
-2. **`Status=Success` 不等于脚本执行成功**：云助手 / TAT 返回下发成功仅表示指令送达，必须同时核对 `ExitCode == 0` 并读取完整 `Output` 中的 `JSON_REPORT` 或成功标记，绝不凭下发状态误判通过。
-3. **CloudShell 交互三防呆**：严禁逐字符输入超长 Base64（极易丢字符）；严禁在远端 `CommandContent` 里引用 CloudShell 本地未展开变量；若发现截图时间戳定格不动或会话超时，先发 `echo PING` 验活通道后再继续。
-4. **同机共存零虚拟 IP 冲突 + 严禁盲猜路由器虚拟 IP**：私有中继（`easytier-relay.service`）默认以 `--no-tun` 运行（无虚拟网卡、不占虚拟 IP），与远端算力节点（`cairn-easytier.service`，`--no-listener` + TUN 虚拟网卡）同机共存**不会发生虚拟 IP 分配冲突**；路由器侧接入命令一律从管理后台「一键复制」，绝不硬编码猜测不同组网网段地址。
+1. **云控制台付费弹窗防误点双保险**：打开阿里云 CloudShell 时若弹出「挂载存储空间（按量付费 NAS）」等非必选付费弹窗，**严禁点击蓝色「创建并绑定」或「立即开通」**；若界面可直接点击灰色「暂不创建」或右上角 `×`（0 费用拒绝付费），AI 应直接点掉继续；若因需勾选协议等原因必须暂停请用户本人操作，AI **必须明确告知用户“不要点蓝色付费按钮，请点灰色「暂不创建」”**。通用规则：凡云控制台出现非必选付费弹窗并暂停请用户操作时，必须同时指明**禁点哪个付费按钮**与**应点哪个免费/取消按钮**。
+2. **CloudShell 10 秒跳板注公钥 → 瞬切本地真 SSH 超级快车道 + `ALIBABA_CLOUD_CLI_AI_MODE=1`**：使用阿里云 CloudShell 时，首条命令先执行 `export ALIBABA_CLOUD_CLI_AI_MODE=1`；**严禁靠截屏肉眼抄写 32 位 `InstanceId` / `CommandId` / `InvokeId`**，必须一律用 `IID=$(...)` 等 Shell 变量自动提取串联，并优先直调一步到位的 `RunCommand`。当本机已有 SSH 客户端时，可在 CloudShell 内通过单条变量串联命令向目标实例写入本机 SSH 公钥，随即瞬切本地真 SSH 直连，彻底摆脱 Canvas 截屏 OCR 与 1 小时会话超时。
+3. **遇服务异常禁手写 `sed` 改 systemd，直接幂等重跑官方脚本**：CloudShell 截屏 OCR 易误读参数字符，手改 systemd 单元文件极易误伤可执行文件路径引发 `203/EXEC`；凡配置或服务异常，直接重跑最新版幂等官方脚本一键覆盖自愈。
+4. **`Status=Success` 不等于脚本执行成功**：云助手 / TAT 返回下发成功仅表示指令送达，必须同时核对 `ExitCode == 0` 并读取完整 `Output` 中的 `JSON_REPORT` 或成功标记，绝不凭下发状态误判通过。
+5. **CloudShell 交互三防呆**：严禁逐字符输入超长 Base64（极易丢字符）；严禁在远端 `CommandContent` 里引用 CloudShell 本地未展开变量；若发现截图时间戳定格不动或会话超时，先发 `echo PING` 验活通道后再继续。
+6. **同机共存零虚拟 IP 冲突 + 严禁盲猜路由器虚拟 IP**：私有中继（`easytier-relay.service`）默认以 `--no-tun` 运行（无虚拟网卡、不占虚拟 IP），与远端算力节点（`cairn-easytier.service`，`--no-listener` + TUN 虚拟网卡）同机共存**不会发生虚拟 IP 分配冲突**；路由器侧接入命令一律从管理后台「一键复制」，绝不硬编码猜测不同组网网段地址。
 
 ---
 
@@ -122,13 +124,13 @@ sudo bash "$SCRIPT" --whitelist "YOUR_MESH_NAME"
 | :--- | :--- | :--- | :--- |
 | `TCP` | `443` | 企业办公公网 IP（推荐）或 `0.0.0.0/0` | 标准 HTTPS/TLS 1.2/1.3 出口网关接入端口（必需） |
 
-### B.2 一键下载、校验并部署（四级回退极短命令）
+### B.2 一键下载、校验并部署（100% 免 Docker 原生极速版 · 四级回退极短命令）
 
-脚本自动完成：低内存 2 GiB `/swapfile-cairn` 兜底 → 自动安装 Docker → 探测公网 IPv4 → 生成 24 位强密码（SHA-512 crypt）与 10 年 X.509 证书（自动 IP/DNS SAN + 64 位小写 DER SHA-256 指纹）→ 启动防扫描加固版 `nginx:alpine` + `ubuntu/squid:latest` → 运行 4 项本机体检并输出单行脱敏 `JSON_REPORT`。
+本脚本采用 **100% 免 Docker 原生轻量部署（原生 Nginx TLS 443 + 本机回环 Squid 127.0.0.1:3128，仅 ~8MB 依赖，30~45 秒完工，无 Docker Hub 依赖）**，自动完成：低内存 2 GiB `/swapfile-cairn` 兜底 → 仅安装轻量原生 `nginx` + `libnginx-mod-stream` + `squid` → 探测公网 IPv4 → 生成 24 位强密码（SHA-512 crypt）与 10 年 X.509 证书（自动 IP/DNS SAN + 64 位小写 DER SHA-256 指纹）→ 配置防扫描加固版原生 Nginx + 仅本机回环监听的 Squid → 运行 4 项本机体检并输出单行脱敏 `JSON_REPORT`。
 
 ```bash
 SCRIPT=/tmp/setup-cairn-egress.sh
-EXPECT_SHA256="3dc81177fbccdae180f603da72889b2efec2383436a99437b86ef5dd3a925f68"
+EXPECT_SHA256="deb33a4b9e43f0829dc3660d7766467c14edf67fe8290e5e8f03085c70dbbbe4"
 for U in \
   "https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-egress.sh" \
   "https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-egress.sh" \
@@ -143,13 +145,13 @@ sudo bash "$SCRIPT"
 > **常用可选参数**：
 > - 自定义端口或名称：`sudo bash "$SCRIPT" --port 443 --label "HK-Egress"`
 > - 显式指定公网 IP 或域名：`sudo bash "$SCRIPT" --host YOUR_SERVER_IP`
-> - 幂等重跑说明：重复运行不会覆盖已有密码和证书，仅拉起容器并重新体检；如需主动轮换密码与证书，加 `--rotate`；
+> - 幂等重跑说明：重复运行不会覆盖已有密码和证书，仅校验配置、重启 `squid` 与 `nginx` 并重新体检；如需主动轮换密码与证书，加 `--rotate`；
 > - 仅在纯 Cloud-Init 无人值守串口日志场景下，可额外加 `--print-uri` 才会在 stdout 输出导入串（日常终端部署**不要**加该参数）。
 
 ### B.3 核验脱敏体检报告与安全读取导入串
 
 1. **先核验 `JSON_REPORT` 全部绿灯**：脚本末尾会输出一行不含密码的脱敏报告，确认以下字段全为健康状态：
-   - `"nginx":"running"`、`"squid":"running"`
+   - `"nginx":"active"`、`"squid":"active"`
    - `"port_listen":true`、`"no_407_ok":true`、`"auth_ok":true`
 2. **由用户本人安全读取导入串**（文件权限严格为 `0600`，位于 `/etc/cairn-egress/`）：
    ```bash
@@ -181,10 +183,10 @@ sudo bash "$SCRIPT"
 
 - **推荐配置**：`≥ 2 核 2G 内存`（推荐 `2 核 4G`），磁盘 `≥ 20 GB`，Debian 12 / Ubuntu 22.04+。
 
-| 组件角色 | 对外放行端口 | 本机 / 内网监听 | 安装与配置目录 | 服务 / 容器名 |
+| 组件角色 | 对外放行端口 | 本机 / 内网监听 | 安装与配置目录 | 服务名 |
 | :--- | :--- | :--- | :--- | :--- |
 | **场景 A：私有中继**（`setup-cairn-relay.sh`） | `TCP+UDP 11010` | `127.0.0.1:15898`（RPC）；启用 **`--no-tun`**（无虚拟网卡、不占虚拟 IP） | `/opt/easytier/`、`/etc/cairn-relay/`（`0700`） | `easytier-relay.service` + `cairn-relay-watchdog.timer` |
-| **场景 B：固定出口网关**（`setup-cairn-egress.sh`） | `TCP 443` | Docker 内网 `3128`（Squid）与 `8080`（健康页） | `/opt/cairn-egress-gateway/`、`/etc/cairn-egress/`（`0700`） | Docker：`cairn-egress-tls`、`cairn-egress-squid` |
+| **场景 B：固定出口网关**（`setup-cairn-egress.sh`） | `TCP 443` | 仅本机回环 `127.0.0.1:3128`（Squid）与 `127.0.0.1:18080`（健康页） | `/etc/cairn-egress/`、`/etc/nginx/nginx.conf`、`/etc/squid/squid.conf` | 原生 `nginx.service`、`squid.service`（免 Docker） |
 | **远端算力节点**（`install-compute-agent.sh`） | **无公网端口** | 仅监听 EasyTier 虚拟内网 IP 的 `18620`；并网客户端永久启用 **`--no-listener`**（不占 `11010`） | `/usr/local/bin/cairn-compute-agent`、`/etc/cairn-compute-agent/` | `cairn-easytier.service` + `cairn-compute-agent.service` |
 | **低内存防 OOM 兜底** | — | — | `/swapfile-cairn`（2 GiB，三脚本幂等复用，不重复创建） | `/etc/fstab` |
 
@@ -198,7 +200,7 @@ sudo bash "$SCRIPT"
 在服务器终端执行以下单行命令，一次核验三套服务、端口与 Swap 状态：
 
 ```bash
-echo "=== SWAP ===" && swapon --show && echo "=== SYSTEMD ===" && for s in easytier-relay.service cairn-relay-watchdog.timer cairn-easytier.service cairn-compute-agent.service; do printf '%-32s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || echo not-installed)"; done && echo "=== DOCKER ===" && (docker ps --filter "name=cairn-egress" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" 2>/dev/null || echo "docker not installed") && echo "=== PORTS (443/11010/18620) ===" && ss -H -ltnup 2>/dev/null | grep -E ':(443|11010|18620)\b' || true
+echo "=== SWAP ===" && swapon --show && echo "=== SYSTEMD ===" && for s in easytier-relay.service cairn-relay-watchdog.timer nginx.service squid.service cairn-easytier.service cairn-compute-agent.service; do printf '%-32s %s\n' "$s" "$(systemctl is-active "$s" 2>/dev/null || echo not-installed)"; done && echo "=== PORTS (443/11010/18620) ===" && ss -H -ltnup 2>/dev/null | grep -E ':(443|11010|18620)\b' || true
 ```
 
 ---
@@ -206,11 +208,11 @@ echo "=== SWAP ===" && swapon --show && echo "=== SYSTEMD ===" && for s in easyt
 ## 常见问题速查
 
 - **问：重复运行 `setup-cairn-egress.sh` 会不会把我已经配好在路由器里的密码和证书冲掉？**  
-  答：不会。脚本内置幂等保护，检测到已初始化标记 `/opt/cairn-egress-gateway/.initialized` 时默认保留原有密码与证书，只拉起容器并重跑 4 项体检；只有你显式传入 `--rotate` 时才会重新轮换凭据。
+  答：不会。脚本内置幂等保护，检测到已初始化标记 `/etc/cairn-egress/.initialized` 时默认保留原有密码与证书，只校验配置、重启 `squid` 和 `nginx` 并重跑 4 项体检；只有你显式传入 `--rotate` 时才会重新轮换凭据。
 - **问：用浏览器直接访问 `https://YOUR_SERVER_IP` 看到 400 或 403 页面，是不是坏了？**  
   答：不是坏了，这是防扫描加固的正常表现。网关对非 `CONNECT` 普通探测返回自定义健康页 HTML，绝不暴露 `407 Proxy Authentication Required` 代理特征；只要 `JSON_REPORT` 中 `"no_407_ok":true` 且 `"auth_ok":true` 即说明完全正常。
 - **问：网页终端里按 `Ctrl+V` 贴不进去命令怎么办？**  
   答：多数云厂商网页 VNC 终端不支持 `Ctrl+V`，在终端内点鼠标右键选择「粘贴」，或按 `Shift+Insert` 即可。
 - **问：后续如何彻底卸载（零残留）？**  
-  - 卸载场景 B 出口网关：`cd /opt/cairn-egress-gateway && sudo docker compose down && sudo rm -rf /opt/cairn-egress-gateway /etc/cairn-egress`
+  - 卸载场景 B 出口网关：`sudo systemctl disable --now nginx squid && sudo rm -rf /etc/cairn-egress /usr/share/squid/errors/templates/ERR_CAIRN_GATEWAY_HEALTH && { [ -f /etc/nginx/nginx.conf.cairn-orig ] && sudo mv /etc/nginx/nginx.conf.cairn-orig /etc/nginx/nginx.conf || true; } && { [ -f /etc/squid/squid.conf.cairn-orig ] && sudo mv /etc/squid/squid.conf.cairn-orig /etc/squid/squid.conf || true; }`
   - 卸载场景 A 私有中继：`sudo systemctl disable --now easytier-relay.service cairn-relay-watchdog.timer && sudo rm -rf /etc/systemd/system/easytier-relay.service /etc/systemd/system/cairn-relay-watchdog.* /usr/local/bin/cairn-relay-watchdog.sh /etc/cairn-relay /opt/easytier /etc/sysctl.d/99-cairn-relay.conf && sudo systemctl daemon-reload`

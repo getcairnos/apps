@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CairnOS Standard Egress Gateway — Unified Turnkey Installer (Scenario B)
-# Target OS : Debian 12+ / Ubuntu 22.04+ (x86_64 / aarch64), Bash 3.2+ compatible
-# Stack     : nginx:alpine (TLS 1.2/1.3 + limit_conn/limit_req)
-#             + ubuntu/squid:latest (internal 3128 + Basic Auth + anti-407 probe)
+# CairnOS Standard Egress Gateway — Unified Native Turnkey Installer (Scenario B)
+# Target OS : Debian 12+ / Ubuntu 22.04+/24.04 (x86_64 / aarch64), Bash 3.2+
+# Stack     : Native Nginx stream (TLS 1.2/1.3 + limit_conn/limit_req, ~8MB deps)
+#             + Native Squid (127.0.0.1:3128 only + Basic Auth + anti-407 probe)
 # Idempotent: Safe to re-run; preserves existing credentials unless --rotate
 # Security  : Zero plaintext passwords on stdout by default (0600 files only)
 # ==============================================================================
@@ -21,18 +21,27 @@ HOST_EXPLICIT="0"
 LABEL_EXPLICIT="0"
 
 # Paths (orthogonal to setup-cairn-relay.sh & install-compute-agent.sh)
-BASE_DIR="${CAIRN_EGRESS_BASE_DIR:-/opt/cairn-egress-gateway}"
 CRED_DIR="${CAIRN_EGRESS_CRED_DIR:-/etc/cairn-egress}"
+CERT_DIR="${CRED_DIR}/certs"
+SQUID_PASSWD_FILE="${CRED_DIR}/squid.passwd"
 IMPORT_URI_FILE="${CRED_DIR}/import-uri.txt"
 CREDENTIALS_FILE="${CRED_DIR}/credentials.txt"
 META_ENV_FILE="${CRED_DIR}/meta.env"
-INIT_MARKER="${BASE_DIR}/.initialized"
+INIT_MARKER="${CRED_DIR}/.initialized"
+
+SQUID_CONF="/etc/squid/squid.conf"
+SQUID_ERR_TEMPLATE="/usr/share/squid/errors/templates/ERR_CAIRN_GATEWAY_HEALTH"
+NGINX_CONF="/etc/nginx/nginx.conf"
 
 PROC_MEMINFO="${CAIRN_PROC_MEMINFO:-/proc/meminfo}"
 PROC_SWAPS="${CAIRN_PROC_SWAPS:-/proc/swaps}"
 FSTAB_PATH="${CAIRN_FSTAB_PATH:-/etc/fstab}"
 SWAPFILE_PATH="${CAIRN_SWAPFILE_PATH:-/swapfile-cairn}"
 
+SQUID_USER="proxy"
+SQUID_GROUP="proxy"
+NGINX_USER="www-data"
+BASIC_NCSA_AUTH=""
 TMP_DIR=""
 CURL_AUTH_CFG=""
 
@@ -63,8 +72,9 @@ usage() {
   cat <<'EOF'
 Usage: sudo bash setup-cairn-egress.sh [OPTIONS]
 
-Idempotent turnkey installer for a standard HTTPS/TLS fixed egress gateway
-(RFC 7231 HTTP/1.1 CONNECT over TLS 1.2/1.3 + Basic Auth + DER SHA-256 pinning).
+Idempotent Docker-free native installer for a standard HTTPS/TLS fixed egress
+gateway (RFC 7231 HTTP/1.1 CONNECT over TLS 1.2/1.3 + Basic Auth + DER SHA-256
+certificate pinning) using native Nginx stream + loopback-only Squid.
 
 Options:
   --port PORT         External TLS listen port (default: 443, range: 1-65535)
@@ -272,52 +282,65 @@ ensure_low_mem_swap() {
   fi
 }
 
-install_dependencies_and_docker() {
-  log "1/5 Checking base tools and Docker Engine"
-  if command -v apt-get >/dev/null 2>&1; then
-    local need_apt="0"
-    local cmd=""
-    for cmd in curl openssl sha256sum base64; do
-      if ! command -v "$cmd" >/dev/null 2>&1; then
-        need_apt="1"
-        break
-      fi
-    done
-    if [[ "$need_apt" == "1" ]]; then
-      export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq
-      apt-get install -y -qq curl ca-certificates openssl coreutils iproute2 >/dev/null
+detect_basic_ncsa_auth() {
+  local p=""
+  for p in \
+    /usr/lib/squid/basic_ncsa_auth \
+    /usr/lib/squid3/basic_ncsa_auth \
+    /usr/libexec/squid/basic_ncsa_auth; do
+    if [[ -x "$p" ]]; then
+      printf '%s' "$p"
+      return 0
     fi
+  done
+  return 1
+}
+
+detect_service_users() {
+  if id -u proxy >/dev/null 2>&1; then
+    SQUID_USER="proxy"
+    SQUID_GROUP="$(id -gn proxy 2>/dev/null || printf 'proxy')"
+  elif id -u squid >/dev/null 2>&1; then
+    SQUID_USER="squid"
+    SQUID_GROUP="$(id -gn squid 2>/dev/null || printf 'squid')"
+  else
+    SQUID_USER="root"
+    SQUID_GROUP="root"
+  fi
+
+  if id -u www-data >/dev/null 2>&1; then
+    NGINX_USER="www-data"
+  elif id -u nginx >/dev/null 2>&1; then
+    NGINX_USER="nginx"
+  else
+    NGINX_USER="nobody"
+  fi
+}
+
+install_native_packages() {
+  log "1/5 Installing lightweight native packages (nginx, libnginx-mod-stream, squid, openssl, curl)"
+  if command -v apt-get >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y --no-install-recommends \
+      nginx libnginx-mod-stream squid openssl curl ca-certificates iproute2 >/dev/null
+  else
+    die "apt-get not found. This installer targets Debian 12+ / Ubuntu 22.04+/24.04."
   fi
 
   local req_cmd=""
-  for req_cmd in curl openssl sha256sum base64; do
+  for req_cmd in nginx squid openssl curl sha256sum base64 systemctl; do
     if ! command -v "$req_cmd" >/dev/null 2>&1; then
-      die "Missing required command: ${req_cmd}. Please install it and re-run."
+      die "Missing required command after package installation: ${req_cmd}"
     fi
   done
 
-  if ! command -v docker >/dev/null 2>&1; then
-    log "Docker not found; installing official Docker Engine..."
-    export DEBIAN_FRONTEND=noninteractive
-    curl -fsSL https://get.docker.com | sh >/dev/null
+  BASIC_NCSA_AUTH="$(detect_basic_ncsa_auth || true)"
+  if [[ -z "$BASIC_NCSA_AUTH" ]]; then
+    die "Squid basic_ncsa_auth helper not found under /usr/lib/squid, /usr/lib/squid3, or /usr/libexec/squid."
   fi
 
-  if command -v systemctl >/dev/null 2>&1; then
-    systemctl enable --now docker >/dev/null 2>&1 || warn "systemctl enable --now docker returned non-zero"
-  fi
-
-  if ! docker compose version >/dev/null 2>&1; then
-    if command -v apt-get >/dev/null 2>&1; then
-      export DEBIAN_FRONTEND=noninteractive
-      apt-get update -qq
-      apt-get install -y -qq docker-compose-plugin >/dev/null
-    fi
-  fi
-
-  if ! docker compose version >/dev/null 2>&1; then
-    die "docker compose plugin is unavailable. Please install docker-compose-plugin."
-  fi
+  detect_service_users
 }
 
 detect_public_ip() {
@@ -353,13 +376,28 @@ configure_ufw_if_active() {
   fi
 }
 
-write_gateway_files() {
+ensure_cred_dir_permissions() {
+  mkdir -p "$CRED_DIR" "$CERT_DIR"
+  if [[ "$SQUID_GROUP" != "root" ]]; then
+    # Allow only squid's unprivileged group to traverse CRED_DIR to read 0640 squid.passwd;
+    # no list permission (no 'r') and all secrets/keys inside remain strictly 0600 root:root.
+    chown "root:${SQUID_GROUP}" "$CRED_DIR"
+    chmod 0710 "$CRED_DIR"
+  else
+    chown root:root "$CRED_DIR"
+    chmod 0700 "$CRED_DIR"
+  fi
+  chown root:root "$CERT_DIR"
+  chmod 0700 "$CERT_DIR"
+}
+
+write_gateway_configs() {
   local host="$1"
   local port="$2"
   local user="$3"
   local pass="$4"
 
-  mkdir -p "${BASE_DIR}/certs" "${BASE_DIR}/nginx" "${BASE_DIR}/squid"
+  ensure_cred_dir_permissions
 
   # 1. Generate 10-year X.509 certificate with automatic IP/DNS SAN
   local san_entry=""
@@ -372,39 +410,59 @@ write_gateway_files() {
   (
     umask 077
     openssl req -x509 -newkey rsa:2048 -nodes \
-      -keyout "${BASE_DIR}/certs/server.key" \
-      -out "${BASE_DIR}/certs/server.crt" \
+      -keyout "${CERT_DIR}/server.key" \
+      -out "${CERT_DIR}/server.crt" \
       -days 3650 \
       -subj "/CN=${host}/O=Cairn Enterprise Egress Gateway" \
       -addext "subjectAltName=${san_entry}" >/dev/null 2>&1
   )
-  chmod 0600 "${BASE_DIR}/certs/server.key"
-  chmod 0644 "${BASE_DIR}/certs/server.crt"
+  chown root:root "${CERT_DIR}/server.key" "${CERT_DIR}/server.crt"
+  chmod 0600 "${CERT_DIR}/server.key"
+  chmod 0644 "${CERT_DIR}/server.crt"
 
   # 2. Extract 64-char lowercase DER SHA-256 fingerprint
-  TLS_PIN="$(openssl x509 -in "${BASE_DIR}/certs/server.crt" -outform der | sha256sum | awk '{print $1}' | tr 'A-F' 'a-f')"
+  TLS_PIN="$(openssl x509 -in "${CERT_DIR}/server.crt" -outform der | sha256sum | awk '{print $1}' | tr 'A-F' 'a-f')"
 
-  # 3. Write SHA-512 crypt Basic Auth file for Squid
+  # 3. Write SHA-512 crypt Basic Auth file for native Squid (0640 root:proxy)
   local pass_hash
-  pass_hash="$(openssl passwd -6 "$pass")"
-  printf '%s:%s\n' "$user" "$pass_hash" > "${BASE_DIR}/squid/passwd"
-  chmod 0644 "${BASE_DIR}/squid/passwd"
+  pass_hash="$(printf '%s\n' "$pass" | openssl passwd -6 -stdin)"
+  (
+    umask 077
+    printf '%s:%s\n' "$user" "$pass_hash" > "$SQUID_PASSWD_FILE"
+  )
+  chown "root:${SQUID_GROUP}" "$SQUID_PASSWD_FILE"
+  chmod 0640 "$SQUID_PASSWD_FILE"
 
-  # 4. Write health check HTML page (prevents exposing 407 on normal GET probes)
-  cat > "${BASE_DIR}/squid/health.html" <<'HEALTHEOF'
+  if [[ "$SQUID_USER" != "root" ]]; then
+    if ! su -s /bin/sh "$SQUID_USER" -c "test -r '${SQUID_PASSWD_FILE}'" >/dev/null 2>&1; then
+      die "Unprivileged squid user '${SQUID_USER}' cannot read ${SQUID_PASSWD_FILE}; aborting."
+    fi
+  fi
+
+  # 4. Write custom anti-407 health check template for Squid
+  mkdir -p "$(dirname "$SQUID_ERR_TEMPLATE")"
+  cat > "$SQUID_ERR_TEMPLATE" <<'HEALTHEOF'
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Enterprise Gateway Health</title></head>
 <body><h1>Enterprise Service Gateway</h1><p>Enterprise service gateway is operational.</p></body>
 </html>
 HEALTHEOF
-  chmod 0644 "${BASE_DIR}/squid/health.html"
+  chmod 0644 "$SQUID_ERR_TEMPLATE"
 
-  # 5. Write hardened Squid 6.13 config (Docker-internal 3128 only)
-  cat > "${BASE_DIR}/squid/squid.conf" <<'SQUIDEOF'
-http_port 3128
+  # 5. Prepare Squid log directory and backup original squid.conf (first run only)
+  mkdir -p /var/log/squid
+  chown -R "${SQUID_USER}:${SQUID_GROUP}" /var/log/squid
 
-auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/passwd
+  if [[ -f "$SQUID_CONF" && ! -f "${SQUID_CONF}.cairn-orig" ]]; then
+    cp -a "$SQUID_CONF" "${SQUID_CONF}.cairn-orig"
+  fi
+
+  cat > "$SQUID_CONF" <<SQUIDEOF
+# Managed by CairnOS setup-cairn-egress.sh (native loopback-only Squid)
+http_port 127.0.0.1:3128
+
+auth_param basic program ${BASIC_NCSA_AUTH} ${SQUID_PASSWD_FILE}
 auth_param basic children 5 startup=1 idle=1
 auth_param basic realm Cairn Enterprise Egress Gateway
 auth_param basic credentialsttl 2 hours
@@ -413,7 +471,7 @@ acl method_connect method CONNECT
 acl authenticated proxy_auth REQUIRED
 
 # Return custom health HTML on non-CONNECT probes; never expose 407 Proxy Authentication Required
-deny_info ERR_GATEWAY_HEALTH !method_connect
+deny_info ERR_CAIRN_GATEWAY_HEALTH method_connect
 http_access deny !method_connect
 
 # Allow authenticated CONNECT tunnels only
@@ -425,15 +483,37 @@ httpd_suppress_version_string on
 via off
 forwarded_for delete
 cache deny all
-# Squid 6.13 runs as non-root proxy user; write logs to /var/log/squid/ to avoid /dev/stdout crash
 access_log daemon:/var/log/squid/access.log
 cache_log /var/log/squid/cache.log
 SQUIDEOF
-  chmod 0644 "${BASE_DIR}/squid/squid.conf"
+  chmod 0644 "$SQUID_CONF"
 
-  # 6. Write hardened Nginx config (TLS 1.2/1.3 + limit_conn 24 + HTTP 8080 limit_req 5r/s)
-  cat > "${BASE_DIR}/nginx/nginx.conf" <<'NGINXEOF'
+  if ! squid -k parse >/dev/null 2>&1; then
+    die "squid -k parse failed; check ${SQUID_CONF}"
+  fi
+
+  # 6. Detect Nginx stream module safely (prevent duplicate load_module error)
+  local stream_module_line=""
+  if grep -Rqs 'ngx_stream_module' /etc/nginx/modules-enabled/ 2>/dev/null; then
+    stream_module_line="include /etc/nginx/modules-enabled/*.conf;"
+  elif [[ -f /usr/lib/nginx/modules/ngx_stream_module.so ]]; then
+    stream_module_line="load_module /usr/lib/nginx/modules/ngx_stream_module.so;"
+  elif [[ -f /usr/lib64/nginx/modules/ngx_stream_module.so ]]; then
+    stream_module_line="load_module /usr/lib64/nginx/modules/ngx_stream_module.so;"
+  else
+    die "Nginx stream module not found. Ensure libnginx-mod-stream is installed."
+  fi
+
+  if [[ -f "$NGINX_CONF" && ! -f "${NGINX_CONF}.cairn-orig" ]]; then
+    cp -a "$NGINX_CONF" "${NGINX_CONF}.cairn-orig"
+  fi
+
+  cat > "$NGINX_CONF" <<NGINXEOF
+# Managed by CairnOS setup-cairn-egress.sh (native dedicated TLS stream gateway)
+user ${NGINX_USER};
 worker_processes auto;
+pid /run/nginx.pid;
+${stream_module_line}
 
 events {
     worker_connections 1024;
@@ -441,11 +521,13 @@ events {
 
 http {
     server_tokens off;
-    limit_req_zone $binary_remote_addr zone=egress_req_limit:10m rate=5r/s;
+    access_log /var/log/nginx/access.log;
+    error_log /var/log/nginx/error.log warn;
+    limit_req_zone \$binary_remote_addr zone=egress_req_limit:10m rate=5r/s;
     limit_req_status 429;
 
     server {
-        listen 8080;
+        listen 127.0.0.1:18080;
         limit_req zone=egress_req_limit burst=10 nodelay;
 
         location / {
@@ -456,14 +538,14 @@ http {
 }
 
 stream {
-    limit_conn_zone $binary_remote_addr zone=egress_conn_limit:10m;
+    limit_conn_zone \$binary_remote_addr zone=egress_conn_limit:10m;
 
     server {
-        listen 443 ssl;
+        listen ${port} ssl;
         limit_conn egress_conn_limit 24;
 
-        ssl_certificate     /etc/nginx/certs/server.crt;
-        ssl_certificate_key /etc/nginx/certs/server.key;
+        ssl_certificate     ${CERT_DIR}/server.crt;
+        ssl_certificate_key ${CERT_DIR}/server.key;
         ssl_protocols       TLSv1.2 TLSv1.3;
         ssl_ciphers         HIGH:!aNULL:!MD5;
         ssl_session_cache   shared:SSL:10m;
@@ -471,47 +553,15 @@ stream {
 
         proxy_connect_timeout 10s;
         proxy_timeout         300s;
-        proxy_pass            forward-proxy:3128;
+        proxy_pass            127.0.0.1:3128;
     }
 }
 NGINXEOF
-  chmod 0644 "${BASE_DIR}/nginx/nginx.conf"
+  chmod 0644 "$NGINX_CONF"
 
-  # 7. Write docker-compose.yml
-  cat > "${BASE_DIR}/docker-compose.yml" <<COMPOSEEOF
-services:
-  forward-proxy:
-    image: ubuntu/squid:latest
-    container_name: cairn-egress-squid
-    restart: unless-stopped
-    volumes:
-      - ./squid/squid.conf:/etc/squid/squid.conf:ro
-      - ./squid/passwd:/etc/squid/passwd:ro
-      - ./squid/health.html:/usr/share/squid/errors/templates/ERR_GATEWAY_HEALTH:ro
-      - ./squid/health.html:/usr/share/squid/errors/templates/ERR_INVALID_URL:ro
-    networks:
-      - egress-net
-
-  tls-gateway:
-    image: nginx:alpine
-    container_name: cairn-egress-tls
-    restart: unless-stopped
-    depends_on:
-      - forward-proxy
-    ports:
-      - "${port}:443"
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./certs/server.crt:/etc/nginx/certs/server.crt:ro
-      - ./certs/server.key:/etc/nginx/certs/server.key:ro
-    networks:
-      - egress-net
-
-networks:
-  egress-net:
-    driver: bridge
-COMPOSEEOF
-  chmod 0644 "${BASE_DIR}/docker-compose.yml"
+  if ! nginx -t >/dev/null 2>&1; then
+    die "nginx -t failed; check ${NGINX_CONF}"
+  fi
 }
 
 write_credential_files() {
@@ -522,8 +572,7 @@ write_credential_files() {
   local pass="$5"
   local pin="$6"
 
-  mkdir -p "$CRED_DIR"
-  chmod 0700 "$CRED_DIR"
+  ensure_cred_dir_permissions
 
   local esc_label esc_host
   esc_label="$(json_escape "$label")"
@@ -571,15 +620,16 @@ SAVED_PASS='${pass}'
 SAVED_PIN='${pin}'
 METAEOF
   )
+  chown root:root "$IMPORT_URI_FILE" "$CREDENTIALS_FILE" "$META_ENV_FILE"
   chmod 0600 "$IMPORT_URI_FILE" "$CREDENTIALS_FILE" "$META_ENV_FILE"
 }
 
-get_container_state() {
-  local name="$1"
+get_service_state() {
+  local svc="$1"
   local st=""
-  st="$(docker inspect -f '{{.State.Status}}' "$name" 2>/dev/null || true)"
+  st="$(systemctl is-active "$svc" 2>/dev/null || true)"
   st="$(printf '%s' "$st" | tr -d '\r\n"')"
-  printf '%s' "${st:-missing}"
+  printf '%s' "${st:-inactive}"
 }
 
 check_port_listen() {
@@ -603,16 +653,16 @@ run_self_checks() {
   local pass="$4"
   local pin="$5"
 
-  log "5/5 Running 4 local health checks (containers, port listen, anti-407 probe, authenticated CONNECT)"
+  log "5/5 Running 4 local health checks (systemd services, port listen, anti-407 probe, authenticated CONNECT)"
 
-  local nginx_state="missing"
-  local squid_state="missing"
+  local nginx_state="inactive"
+  local squid_state="inactive"
   local port_listen="false"
   local i=0
   for i in 1 2 3 4 5 6 7 8 9 10; do
-    nginx_state="$(get_container_state cairn-egress-tls)"
-    squid_state="$(get_container_state cairn-egress-squid)"
-    if [[ "$nginx_state" == "running" && "$squid_state" == "running" ]] && check_port_listen "$port"; then
+    nginx_state="$(get_service_state nginx)"
+    squid_state="$(get_service_state squid)"
+    if [[ "$nginx_state" == "active" && "$squid_state" == "active" ]] && check_port_listen "$port"; then
       port_listen="true"
       break
     fi
@@ -627,7 +677,7 @@ run_self_checks() {
   local probe_body_file="${TMP_DIR}/probe-body.txt"
   local probe_code=""
   probe_code="$(curl -sS --connect-timeout 4 --max-time 6 \
-    --cacert "${BASE_DIR}/certs/server.crt" \
+    --cacert "${CERT_DIR}/server.crt" \
     --resolve "${host}:${port}:127.0.0.1" \
     -o "$probe_body_file" -w '%{http_code}' \
     "https://${host}:${port}/" 2>/dev/null || true)"
@@ -654,7 +704,7 @@ run_self_checks() {
       egress_ip="$(curl -4 -fsS --connect-timeout 5 --max-time 10 \
         -K "$CURL_AUTH_CFG" \
         -x "https://${host}:${port}" \
-        --proxy-cacert "${BASE_DIR}/certs/server.crt" \
+        --proxy-cacert "${CERT_DIR}/server.crt" \
         --resolve "${host}:${port}:127.0.0.1" \
         "$tu" 2>/dev/null | tr -d '[:space:]' || true)"
       if [[ "$egress_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -711,13 +761,13 @@ print_dry_run_plan() {
   Architecture      : ${arch}
   Memory / Swap     : ${mem_mb} MiB / swap=${swap_state} (auto-create 2 GiB ${SWAPFILE_PATH} if <= 2.2 GiB and no swap)
   Current State     : ${init_state} (rotate=${ROTATE})
-  Base Directory    : ${BASE_DIR}
-  Credential Dir    : ${CRED_DIR} (0700; files 0600)
-  External Port     : TCP ${GATEWAY_PORT}
+  Credential Dir    : ${CRED_DIR} (certs 0700; secrets 0600; squid.passwd 0640)
+  External Port     : TCP ${GATEWAY_PORT} (native Nginx stream TLS 1.2/1.3)
+  Internal Proxy    : 127.0.0.1:3128 (native Squid loopback-only) + 127.0.0.1:18080 (health)
   Gateway Label     : ${GATEWAY_LABEL}
   Public Host       : ${PUBLIC_HOST:-auto-detect IPv4}
   Print URI Stdout  : ${PRINT_URI} (0 = redacted by default)
-  Containers        : cairn-egress-tls (nginx:alpine) + cairn-egress-squid (ubuntu/squid:latest)
+  Native Services   : nginx.service + squid.service (Docker-free, ~8MB apt packages)
 EOF
 }
 
@@ -765,7 +815,7 @@ main() {
   chmod 0700 "$TMP_DIR"
 
   ensure_low_mem_swap
-  install_dependencies_and_docker
+  install_native_packages
 
   local proxy_user=""
   local proxy_pass=""
@@ -786,16 +836,23 @@ main() {
     if [[ "$PORT_EXPLICIT" == "1" || "$HOST_EXPLICIT" == "1" || "$LABEL_EXPLICIT" == "1" ]]; then
       warn "Already initialized; pass --rotate if you want to apply a new --port / --host / --label and regenerate credentials."
     fi
-    if [[ -z "$TLS_PIN" && -r "${BASE_DIR}/certs/server.crt" ]]; then
-      TLS_PIN="$(openssl x509 -in "${BASE_DIR}/certs/server.crt" -outform der | sha256sum | awk '{print $1}' | tr 'A-F' 'a-f')"
+    if [[ -z "$TLS_PIN" && -r "${CERT_DIR}/server.crt" ]]; then
+      TLS_PIN="$(openssl x509 -in "${CERT_DIR}/server.crt" -outform der | sha256sum | awk '{print $1}' | tr 'A-F' 'a-f')"
     fi
     if [[ -z "$PUBLIC_HOST" ]]; then
       PUBLIC_HOST="$(detect_public_ip || true)"
       [[ -n "$PUBLIC_HOST" ]] || PUBLIC_HOST="127.0.0.1"
     fi
-    log "3/5 Ensuring UFW rule (if active) and starting existing Docker Compose stack"
+    log "3/5 Validating existing configs, ensuring UFW rule (if active), and restarting squid + nginx"
+    if ! squid -k parse >/dev/null 2>&1; then
+      die "squid -k parse failed on existing ${SQUID_CONF}; run with --rotate to regenerate."
+    fi
+    if ! nginx -t >/dev/null 2>&1; then
+      die "nginx -t failed on existing ${NGINX_CONF}; run with --rotate to regenerate."
+    fi
     configure_ufw_if_active
-    (cd "$BASE_DIR" && docker compose up -d >/dev/null 2>&1)
+    systemctl enable squid nginx >/dev/null 2>&1
+    systemctl restart squid nginx
     log "4/5 Skipping credential regeneration (idempotent mode)"
   else
     log "2/5 Resolving public host and generating 24-char credentials + 10-year X.509 certificate"
@@ -803,7 +860,7 @@ main() {
       PUBLIC_HOST="$(detect_public_ip || true)"
     fi
     if [[ -z "$PUBLIC_HOST" ]]; then
-      die "Failed to auto-detect public IPv4. Please re-run with --host <PUBLIC_IP_OR_DOMAIN>."
+      die "Failed to auto-detect public IPv4. Please re-run with --host PUBLIC_IP_OR_DOMAIN."
     fi
     validate_host "$PUBLIC_HOST"
 
@@ -813,14 +870,20 @@ main() {
       proxy_pass="$(openssl rand -hex 16 | cut -c1-24)"
     fi
 
-    log "3/5 Writing hardened Nginx + Squid 6.13 + Docker Compose configs under ${BASE_DIR}"
-    write_gateway_files "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass"
+    log "3/5 Writing hardened native Squid (127.0.0.1:3128) and Nginx (TLS ${GATEWAY_PORT}) configs"
+    write_gateway_configs "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass"
     configure_ufw_if_active
 
-    log "4/5 Starting Docker Compose stack and writing 0600 credentials under ${CRED_DIR}"
-    (cd "$BASE_DIR" && docker compose up -d --force-recreate >/dev/null 2>&1)
+    log "4/5 Enabling and restarting squid + nginx and writing 0600 credentials under ${CRED_DIR}"
+    systemctl enable squid nginx >/dev/null 2>&1
+    systemctl restart squid nginx
     write_credential_files "$GATEWAY_LABEL" "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass" "$TLS_PIN"
-    touch "$INIT_MARKER"
+    (
+      umask 077
+      touch "$INIT_MARKER"
+    )
+    chown root:root "$INIT_MARKER"
+    chmod 0600 "$INIT_MARKER"
   fi
 
   run_self_checks "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass" "$TLS_PIN"
