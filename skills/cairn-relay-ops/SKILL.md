@@ -130,12 +130,12 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
    aliyun swas-open ListInstances --region "$REGION" --RegionId "$REGION" \
      | python3 -c 'import sys,json; [print(i["InstanceId"], i.get("InstanceName"), i.get("PublicIpAddress")) for i in json.load(sys.stdin).get("Instances",[])]'
 
-   # 2. 1 次调用同时放行 TCP+UDP 11010（注意参数名是 --Port，不是 --PortRange）
+   # 2. 1 次调用同时放行 TCP+UDP 11010（参数名是 --Port，不是 --PortRange；单端口必须写 "11010"，严禁写 "11010/11010"，否则 SWAS 返回 InvalidPort.ValueNotSupported）
    INST_ID="<INSTANCE_ID>"
    aliyun swas-open CreateFirewallRule \
      --region "$REGION" --RegionId "$REGION" \
      --InstanceId "$INST_ID" \
-     --RuleProtocol "TCP+UDP" --Port "11010/11010" \
+     --RuleProtocol "TCP+UDP" --Port "11010" \
      --Remark "CairnOS EasyTier Relay"
 
    # 3. 通过 RunCommand 执行部署（--Name 必填；日志重定向仅打 JSON_REPORT，防 24KB/400 字符截断）
