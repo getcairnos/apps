@@ -1,6 +1,6 @@
 ---
 name: cairn-relay-ops
-description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provisioning, firewalling, deploying, and verifying a CairnOS EasyTier private relay server (Alibaba Cloud, Tencent Cloud, Huawei Cloud, or any global Linux VPS) using the unified setup-cairn-relay.sh script, with strict payment/compliance redlines, 3-tier execution fast lanes (CloudShell / SSH / Console UI), and P2P ratio verification.
+description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provisioning, firewalling, deploying, and verifying a CairnOS EasyTier private relay server (Alibaba Cloud, Tencent Cloud, Huawei Cloud, or any global Linux VPS) using the unified setup-cairn-relay.sh script, with strict payment/compliance redlines, zero-disturb autonomy policy (pause only on 3 high-risk redlines), 3-tier execution fast lanes (CloudShell / SSH / Console UI), and P2P ratio verification.
 ---
 
 # CairnOS EasyTier 私有中继端到端运维与部署 Skill（跨 AI 工具 · 多云通用版）
@@ -30,12 +30,35 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ---
 
+## 零打扰自动执行原则（Zero-Disturb Autonomy Policy · 仅 3 类高风险红线才暂停确认）
+
+> **核心铁律**：整个部署闭环以「最小打扰、端到端自动推进」为第一原则。**严禁**在每一步常规操作前反复弹窗确认或抛出「三选一」选择题拖慢进度。
+
+### 仅以下 3 类高风险红线必须暂停向用户确认
+
+1. **不可逆资产与账单操作**：花钱、付费下单、删除服务器、重装系统（如 `ResetSystem`）等涉及计费或不可逆清除数据的操作，必须停步向用户汇报详情并等待本人确认/操作。
+2. **修改路由器核心上网配置（有断网风险）**：修改路由器 LAN / WAN / DHCP / Wi-Fi / 主 DNS 或清空现有防火墙规则等可能中断网络的操作，必须先征得用户确认（仅修改「异地组网」中继地址、关闭公共中转池/热更、填入组网密钥属于业务增量配置，不触碰核心上网链路，无需暂停）。
+3. **身份与授权验证**：云平台扫码登录、一次性 MFA 安全核身弹窗、短信验证码，以及需要用户提供的已有密码/密钥。
+
+### 其余常规操作一律自动静默推进（严禁反复三选一打断用户）
+
+- **已登录直通 CloudShell，严禁三选一反问**：浏览器已登录阿里云/腾讯云控制台时，直接按 **Tier 1（阿里云 Tier 1A / 腾讯云 Tier 1B）CloudShell** 自动执行，**严禁**停下来询问用户「网页终端手贴 / SSH / CloudShell」三选一。
+- **全链路常规动作静默自动完成**：
+  - 自动查询目标实例并放行 **`TCP+UDP 11010`** 防火墙规则；
+  - 自动下发中继部署（或同机算力并网）标准化命令并等待 `JSON_REPORT`；
+  - 路由器侧自动填入自建 `peer_uris`、**自动关闭公共中转池及自动热更**；
+  - 新建组网或需配置私有密钥时，**自动生成高强度随机组网密钥并填入**（严禁为起密码反复打断用户）；
+  - 自动执行只读健康巡检与双端验活（`JSON_REPORT` 6 项绿灯 + `easytier-cli peer` 连通与延迟核查）。
+- **单行进度播报直奔下一步**：每完成一个阶段，仅输出**一行简洁进度播报**（如 `[Phase 2 完成] 已放行 TCP+UDP 11010 并完成中继部署（BBR/Fail2Ban/Watchdog 全绿），正在自动接入路由器...`），随后直接进入下一阶段，无需等用户回复“继续”。
+
+---
+
 ## Phase 0.5：小白极简开场问询（最多 2~3 个大白话问题）
 
 若用户开场未一次性给全信息，**严禁抛出冗长表格或专业术语**，只用大白话一次性问清以下 2~3 个问题（用户已提供的直接跳过）：
 
 1. **用哪家云厂商？**（阿里云 / 腾讯云 / 华为云 / 已有 Linux 服务器，直接发官网网址或名称即可）
-2. **服务器买好了吗？你在哪个城市？**（用来在下单页实时挑离你最近的**地区**；**严禁硬编码静态地域表**，采购时必须实时读取下单页当前可选地域，选地理距离最近的一项，付款前用 1 句短话向用户确认）
+2. **服务器买好了吗？你在哪个城市？**（已买好则直接跳过选型进入自动部署；未买则实时读取下单页当前可选地域，**严禁硬编码静态地域表**，自动选离用户最近的一项，仅在最终付款页用 1 句短话向用户一次性确认）
 3. **路由器组网网络名是什么？**（可以直接给成蹊 CairnOS 路由器管理地址如 `http://192.168.101.1` 由 AI 打开后台 → **「异地组网」** 自动读取，或让用户在该页面复制网络名）
 
 ### 万能 4 行开场提示词模板（客户可直接复制发给任意 AI 工具）
@@ -84,7 +107,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 3. **优先级 3（最后兜底 · 电脑控制 / 零接管纯指引）**：
    - 仅当前两者均不可用且已开电脑控制时才使用（同样严格遵守支付前停步红线）；若用户不愿授权浏览器控制，直接切为「人工点击 + AI 提供极短一行命令」辅助模式。
 
-> **【硬指令】严禁留在控制台手点防火墙/命令助手！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，**第一步也必须直接打开 CloudShell**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才允许降级回 Tier 3 控制台 WebUI！
+> **【硬指令】严禁留在控制台手点防火墙/命令助手，也严禁弹出三选一询问！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，只要浏览器已登录，**第一步必须直接静默打开 CloudShell 自动推进**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），**严禁**反问用户「网页终端手贴 / SSH / CloudShell」三选一，15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才自动降级到 SSH 或 Tier 3 控制台 WebUI！
 
 ---
 
@@ -101,7 +124,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 | **任意已有 / 海外 Linux VPS** | 30M~1Gbps | 按需 | 出海团队或已有闲置 Linux 主机；脚本自动识别为 `global` 走 GitHub 直连 |
 
 ### 1.2 下单通用动作（所有云厂商一致）
-1. **实时读取可选地区**：在购买页读取当前有货地域，选离用户所在城市最近的一项，用 1 句短话确认。
+1. **实时读取可选地区（静默选定，不中途停步）**：在购买页读取当前有货地域，自动选择离用户所在城市最近的一项，无需中途停顿确认，直接配齐规格与镜像并在最终付款页一次性向用户确认。
 2. **镜像统一选 Debian 12**：切换到「系统镜像」→ 选择纯净 **Debian 12**（原生内核支持 TCP BBR，轻量无冗余包）。
 3. **核对价格并强制停步**：确认规格、带宽、流量上限与结算价后勾选协议，**停留在下单 / 支付确认页**，汇报配置与金额，等待用户本人付款完成并确认实例进入 `运行中`。
 
@@ -109,7 +132,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ## 三档提速通道选择（强制优先级：CloudShell 15s 极速 > SSH > 网页点点点）
 
-> **【硬指令】严禁留在控制台手点防火墙/命令助手！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，**第一步也必须直接打开 CloudShell**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才允许降级回 Tier 3 控制台 WebUI！
+> **【硬指令】严禁留在控制台手点防火墙/命令助手，也严禁弹出三选一询问！** 即使你刚接管的浏览器标签页正停留在阿里云轻量控制台或腾讯云控制台，只要浏览器已登录，**第一步必须直接静默打开 CloudShell 自动推进**（阿里云直接导航到 `https://shell.aliyun.com`，自动复用当前登录态、免扫码；腾讯云点右上角 `工具 → CloudShell`），**严禁**反问用户「网页终端手贴 / SSH / CloudShell」三选一，15 秒用 CLI 一次性搞定防火墙（`TCP+UDP 11010`）和部署。只有当 CloudShell 确实打不开/不可用时，才自动降级到 SSH 或 Tier 3 控制台 WebUI！
 
 实例就绪后（或用户已买好服务器），**严格按以下三档顺序选择防火墙放行与脚本执行通道**，彻底告别低效的控制台逐页点击：
 
@@ -119,7 +142,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 #### 通道 1A：阿里云 CloudShell（实机已验证 · 零 MFA）
 
-1. **直达地址**：在已登录阿里云的浏览器直接打开 `https://shell.aliyun.com`（自动鉴权、零 AK/SK、零 MFA，约 10–15 秒就绪）。
+1. **直达地址（零询问静默自动推进）**：在已登录阿里云的浏览器直接导航到 `https://shell.aliyun.com`（自动鉴权、零 AK/SK、零 MFA，约 10–15 秒就绪），**不要停下来问用户选哪种执行方式**，就绪后直接依次自动执行查实例、放行防火墙与部署命令，完成后单行播报进度并直奔 Phase 3。
 2. **终端交互避坑（必读）**：
    - CloudShell 终端位于同源 `./term` iframe 内，采用 xterm.js Canvas 渲染（`.xterm-rows` DOM 无文本 → **必须通过单张清晰截图读取终端输出**，因此务必保持打印输出简短精炼）。
    - 页面右上角默认地域为上海，**所有 `aliyun` 命令必须同时显式传入 `--region YOUR_REGION_ID --RegionId YOUR_REGION_ID`**（例如 `cn-shenzhen`、`cn-hangzhou`、`cn-beijing`）。
@@ -189,8 +212,8 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 1. **正确入口（关键 URL 避坑）**：
    - **严禁直接访问 `https://console.cloud.tencent.com/cloudshell`**（该地址返回 **404**）！
    - 正确路径：先打开 `https://console.cloud.tencent.com/` → 鼠标悬停顶部导航栏 **`工具`** → 点击 **`CloudShell`**，会在页面底部弹出约 260px 高的终端抽屉（可点右上角最大化图标展开）。
-2. **一次性 MFA 门禁**：
-   - 即使控制台已登录，首次打开 CloudShell 仍会弹出一次性 **「身份验证」** 弹窗（微信扫码 / 安全手机 / 人脸核身）。此时**暂停操作并请用户扫码验证一次**，通过后再继续。
+2. **一次性 MFA 门禁（唯一暂停点）**：
+   - 即使控制台已登录，首次打开 CloudShell 仍会弹出一次性 **「身份验证」** 弹窗（微信扫码 / 安全手机 / 人脸核身）。此时按高风险红线 3 **暂停操作并请用户扫码验证一次**；验证通过后，后续查实例、放行防火墙与 TAT 部署全部自动静默完成，不再打断用户。
 3. **终端渲染与 `tccli` 损坏避坑（核心铁律）**：
    - 终端同样采用 xterm.js Canvas（`.xterm-rows` 为 0 → 通过单张截图读取输出）。
    - **实机已验证致命坑**：腾讯云 CloudShell 预装的 `tccli`（`3.0.961.1`）与预装的 `tencentcloud-sdk-python`（`3.0.1429`）不兼容，执行直接报错 `module 'tccli.options_define' has no attribute 'RequestClient'` 且**退出码仍返回 `0`**！
@@ -315,7 +338,7 @@ G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-rel
 
 - 命令内置 **GitHub Raw → 腾讯云 COS 国内自有源 → `gh-proxy.org` → `cdn.gh-proxy.com`** 四级自动回退（连接超时 5s 自动切下一源）、`^#!/` Shebang 校验（防止错误页被误执行），以及 **日志重定向防截断**（完整日志落盘 `/tmp/cairn-setup.log`，stdout 仅输出约 250 字符的 `JSON_REPORT`，兼容命令助手 WebUI ~400 字符弹窗上限与云 API 24 KB 上限；非 `root` 账号执行时将 `bash /tmp/s.sh` 改为 `sudo bash /tmp/s.sh`）。
 - **常用可选参数**（追加在 `bash /tmp/s.sh` 末尾，与脚本源码 100% 一致）：
-  - 单网络私有模式（密钥写入 `0600` 权限 `/etc/cairn-relay/easytier.env`，不暴露在命令行）：`--private-network 'YOUR_NETWORK_NAME' --private-secret 'YOUR_NETWORK_SECRET'`
+  - 单网络私有模式（密钥写入 `0600` 权限 `/etc/cairn-relay/easytier.env`，不暴露在命令行；若为新建网络，AI 自动生成高强度随机密钥并同步填入路由器，无需向用户索要）：`--private-network 'YOUR_NETWORK_NAME' --private-secret 'YOUR_NETWORK_SECRET'`
   - 自定义监听端口（如与同机算力节点共存避开 `11010`）：`--port 11020`
   - 额外开启 WebSocket 端口（需同步在防火墙放行对应 TCP 端口）：`--ws-port 11011`
   - 自定义本地 RPC 端口（默认 `15898`）：`--rpc-port 15898`
@@ -339,26 +362,30 @@ G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-rel
 udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
 ```
 
+> **阶段推进**：6 项绿灯全部通过后，仅输出一行简洁进度播报，立即自动进入 Phase 3，无需停顿等待用户确认。
+
 ---
 
 ## Phase 3：成蹊 CairnOS 路由器接入与双端验收
 
-1. **路由器后台配置（浏览器自动化或引导用户操作）**：
-   - 登录成蹊 CairnOS 管理后台 → **「异地组网」**（EasyTier）。
-   - **关闭或移除慢速公共中继节点**（避免流量回退到拥堵的公共中转）。
-   - 在自定义中继节点（Peers）中填入 Phase 2 输出的 `peer_uris`（`YOUR_SERVER_IP` 为 `JSON_REPORT` 返回的实际公网 IP）：
+1. **路由器后台配置（零打扰自动完成，绝不触碰核心上网设置）**：
+   - 自动打开成蹊 CairnOS 管理后台 → **「异地组网」**（EasyTier；若首次打开需输入管理员密码则按红线 3 请用户授权一次，已登录则全程静默操作）。
+   - **自动关闭公共中转池及公共中继自动热更**（避免流量回退到拥堵的公共中转）。
+   - 若为新建组网或需配置私有密钥，**自动生成高强度随机组网密钥并填入**（严禁为起密码打断用户）。
+   - 在自定义中继节点（Peers）中自动填入 Phase 2 输出的 `peer_uris`（`YOUR_SERVER_IP` 为 `JSON_REPORT` 返回的实际公网 IP）：
      ```text
      udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
      ```
    - 如遇跨运营商网络分片丢包，可将虚拟网卡 MTU 调至 **1380–1420**（避免默认 1500 分片）。
-   - 保存并应用配置，刷新页面确认持久化生效。
-2. **以「直连比例 + 延迟 / 丢包」为验收标准（绝不只是“能连上就行”）**：
-   - 在路由器或客户端终端执行 `easytier-cli peer`，重点核查：
+   - 自动保存并应用配置、刷新页面确认持久化生效（**红线核对**：全程仅改「异地组网」配置，**绝不触碰** LAN / WAN / DHCP / Wi-Fi / 主 DNS 或清空防火墙规则，无断网风险，无需中途暂停确认）。
+2. **只读健康巡检与「直连比例 + 延迟 / 丢包」自动验收（绝不只是“能连上就行”）**：
+   - 自动在路由器或客户端执行只读巡检（如 `easytier-cli peer` 或组网状态接口），重点核查：
      - **`cost` 字段**：确认 `p2p`（直连）与 `relay`（中继）的分布比例，统计实际直连比例；
      - **`lat_ms` 与 `loss_rate`**：国内同区中继延迟通常 10–40 ms、丢包率 0%，无频繁断连重连。
-3. **成蹊电脑助手双端自动同步与公网实测**：
+   - 全部绿灯后输出最终完工汇总。
+3. **成蹊电脑助手双端自动同步与公网实测（不阻塞交付）**：
    - 确认已配对的成蹊电脑助手自动同步新中继地址并切换生效。
-   - 使用手机 4G / 5G 热点断开办公 Wi-Fi，实测远程桌面（RDP / VNC / RustDesk / Parsec）及内网设备访问流畅度。
+   - 完工汇报中提示用户可按需用手机 4G / 5G 热点断开办公 Wi-Fi，实测远程桌面（RDP / VNC / RustDesk / Parsec）及内网设备访问流畅度。
 4. **进阶网络与远程视频剪辑最佳实践**：
    - **异地双路由单边公网 IPv6 直连**：两台异地路由器只要**任意一端具备公网 IPv6**，即可大幅提升 EasyTier `cost=p2p` 直连成功率，绕开中继带宽瓶颈，私有中继仅作兜底与信令协调。
    - **Mac 无头远程视频剪辑最佳实践**：Mac 主机（如 Mac mini / Mac Studio）在无物理显示器接入时，系统默认会降级渲染帧率与分辨率；务必插上一枚 **HDMI 虚拟显示器插头（EDID 欺骗器）**，并搭配 **Parsec** 或 **RustDesk** 经 EasyTier 组网直连 / 200M 私有中继访问，即可获得稳定 60fps 低延迟远程剪辑体验。
