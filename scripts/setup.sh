@@ -503,7 +503,7 @@ fail_with_log_tail() {
   local msg="$1"
   printf '[ERROR] %s\n' "$msg" >&2
   if [[ -r "$LOG_FILE" ]]; then
-    printf '--- Last 15 lines of %s ---\n' "$LOG_FILE" >&2
+    printf -- '--- Last 15 lines of %s ---\n' "$LOG_FILE" >&2
     tail -n 15 "$LOG_FILE" >&2 || true
   fi
   exit 1
