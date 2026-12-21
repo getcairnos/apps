@@ -7,6 +7,14 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 本 Skill 适用于任意具备浏览器自动化或终端执行能力的 AI 编程/办公助手（包括但不限于 Antigravity、Claude Code、WorkBuddy、Cursor、Codex 等）。用户只需完成云平台账号注册并登录控制台，AI 即可按本 SOP 自动完成：**云主机选型与规格填报（支付前强制停步）→ 防火墙放行 → 极短一行命令标准化部署 → 成蹊 CairnOS 路由器接入与双端验收**。
 
+> **双源地址（GitHub 主源 + 腾讯云 COS 国内自有备选源，第一个打不开自动访问第二个）**：
+> - **Skill 文档**：
+>   1. GitHub：`https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md`
+>   2. 腾讯云 COS 国内备选：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md`
+> - **一键部署脚本**：
+>   1. GitHub Raw：`https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh`
+>   2. 腾讯云 COS 国内备选：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh`
+
 ---
 
 ## 安全、支付与合规硬红线（最高优先级，严禁触碰）
@@ -31,6 +39,21 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 3. **成蹊 CairnOS 路由器管理地址或组网网络名**：
    - 路由器局域网管理地址（如 `http://192.168.101.1`）**或** 组网网络名 `<your-network-name>`；
    - **最佳实践**：若用户提供路由器管理地址，AI 应优先使用浏览器自动化打开路由器后台 → **「异地组网」** 自动读取真实的组网网络名，避免用户手抄出错。
+
+### 跨 AI 工具标准开场模板（双源防失联，直接发给任意 AI 助手）
+
+```text
+请先完整阅读这份私有中继部署 Skill（第一个打不开就访问第二个国内备用源），并严格按里面的红线和步骤帮我操作：
+1. GitHub：https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md
+2. 国内备用（腾讯云 COS）：https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md
+
+我的信息：
+- 云平台：腾讯云 / 阿里云 / 华为云 / 已有 VPS（我已在浏览器登录好控制台）
+- 场景与地域：日常远程办公（或远程视频剪辑），离我最近的是 华南（广州/深圳）
+- 路由器管理地址或组网网络名：http://192.168.101.1（或直接填写组网网络名）
+
+注意：下单选好配置后停在支付页让我自己付款，严禁代点支付。
+```
 
 ---
 
@@ -85,7 +108,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 3. **脚本执行方式（首选「命令助手」）**：
    - 路径：实例详情 → **「命令助手」** → **「创建/执行命令」**（免配 SSH 密钥或密码，默认以 `root` 执行）。
    - **严禁直接粘贴完整脚本或超长 Base64**：阿里云命令助手使用 Monaco 编辑器，粘贴 12 KB+ 超长单行 Base64 会被静默截断，粘贴含 `cat <<'EOF'` 的多行脚本会被自动缩进破坏 `EOF`，且存在 18/24 KB 体积上限。
-   - **唯一标准解法**：直接粘贴 Phase 2 中的 **约 290 字节极短单行 `curl` 命令**执行。
+   - **唯一标准解法**：直接粘贴 Phase 2 中的 **约 400 字节极短单行 `curl` 命令**执行。
 
 ---
 
@@ -128,9 +151,11 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 ---
 
-## Phase 2：一键标准化部署（全平台通用 290 字节极短命令）
+## Phase 2：一键标准化部署（全平台通用 400 字节极短命令 · 双源自动回退）
 
-唯一公开脚本真源：`https://github.com/getcairnos/apps/blob/main/scripts/setup-cairn-relay.sh`
+公开脚本双源（内容 100% 一致，第一个打不开自动切下一个）：
+1. GitHub：`https://github.com/getcairnos/apps/blob/main/scripts/setup-cairn-relay.sh`
+2. 腾讯云 COS 国内自有备选源：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh`
 （幂等可重复执行；自动识别国内外下载源；自动配置 TCP BBR、16 MiB UDP 缓冲、`ip_forward=1`、`nf_conntrack_max`、低内存 2 GiB `/swapfile-cairn`、Debian 12 兼容 Fail2Ban 以及每 2 分钟巡检的 Watchdog）。
 
 ### 标准部署命令（推荐：白名单模式，云主机零密钥留存）
@@ -138,10 +163,10 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 将 `<your-network-name>` 替换为成蹊 CairnOS 路由器「异地组网」中的真实网络名，`<relay-hostname>` 按地域命名（如 `cairn-relay-sz`、`cairn-relay-gz`、`cairn-relay-sh`）：
 
 ```bash
-U=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for P in https://gh-proxy.org/ https://cdn.gh-proxy.com/ ""; do curl -fsSL -m 15 "${P}${U}" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '<your-network-name>' --hostname 'cairn-relay-sz'
+G=https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh; for U in "$G" https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh "https://gh-proxy.org/$G" "https://cdn.gh-proxy.com/$G"; do curl -fsSL --connect-timeout 5 -m 15 "$U" -o /tmp/s.sh && head -n1 /tmp/s.sh | grep -q '^#!/' && break; done && bash /tmp/s.sh --whitelist '<your-network-name>' --hostname 'cairn-relay-sz'
 ```
 
-- 命令内置 `gh-proxy.org` → `cdn.gh-proxy.com` → GitHub Raw 三级自动回退与 `^#!/` Shebang 校验（防止镜像返回 HTML 错误页被误执行）。
+- 命令内置 **GitHub Raw → 腾讯云 COS 国内自有源 → `gh-proxy.org` → `cdn.gh-proxy.com`** 四级自动回退（连接超时 5s 自动切下一源）与 `^#!/` Shebang 校验（防止错误页被误执行）。
 - **常用可选参数**（追加在 `bash /tmp/s.sh` 末尾）：
   - 单网络私有模式（密钥写入 `0600` 权限环境文件，不暴露在命令行）：`--private-network '<your-network-name>' --private-secret '<your-network-secret>'`
   - 自定义监听端口（如与同机算力节点共存避开 `11010`）：`--port 11020`
