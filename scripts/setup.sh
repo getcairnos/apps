@@ -34,6 +34,7 @@ EGRESS_PORT="443"
 EGRESS_LABEL="Cairn-Egress"
 DRY_RUN="0"
 CHECK_ONLY="0"
+INTERACTIVE_TEST="0"
 
 # Residential-node / compute-agent pass-through parameters
 ROUTER_URL=""
@@ -64,7 +65,8 @@ trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
-Usage: sudo bash setup.sh --mode <relay|egress|all|residential-node|check> [OPTIONS]
+Usage: sudo bash setup.sh                                              # Interactive menu (TTY)
+       sudo bash setup.sh --mode <relay|egress|all|residential-node|check> [OPTIONS]
        bash setup.sh --check
        bash setup.sh --check-only
 
@@ -280,6 +282,64 @@ redact_val() {
   fi
 }
 
+interactive_menu() {
+  cat >&2 <<'EOF'
+================================================================
+成蹊 CairnOS 服务器部署向导
+================================================================
+  [1] 私有组网中继节点（EasyTier 中继，用于公司/家庭内网互联）[默认推荐]
+  [2] 标准固定出口网关（免 Docker 原生 Nginx TLS 443 + 回环 Squid，用于固定 IP 白名单）
+  [3] 私有中继 + 标准固定出口（单机共存）
+  [4] 仅执行 10 秒只读环境体检（不修改系统）
+
+提示：如需「固定出口 + 24×7 AI 算力节点」一体化自动并网，请从成蹊 CairnOS
+路由器后台「AI 服务 → 算力源与 Key」一键复制带一次性配对码的命令运行。
+================================================================
+EOF
+  local choice=""
+  printf '请选择部署模式 [1-4，直接回车默认 1]: ' >&2
+  if ! IFS= read -r choice; then
+    printf '\n' >&2
+    die "Interactive input cancelled."
+  fi
+  choice="$(printf '%s' "$choice" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  [[ -z "$choice" ]] && choice="1"
+
+  case "$choice" in
+    1)
+      MODE="relay"
+      ;;
+    2)
+      MODE="egress"
+      ;;
+    3)
+      MODE="all"
+      ;;
+    4)
+      CHECK_ONLY="1"
+      return 0
+      ;;
+    *)
+      die "无效选项: '${choice}'（请输入 1-4，或直接回车选择默认项 1）"
+      ;;
+  esac
+
+  if [[ ( "$MODE" == "relay" || "$MODE" == "all" ) && -z "$WHITELIST" ]]; then
+    local net_input=""
+    printf '请输入组网名称（路由器「异地组网 → 网络名称」，禁填 * 或 ?）: ' >&2
+    if ! IFS= read -r net_input; then
+      printf '\n' >&2
+      die "Interactive input cancelled."
+    fi
+    net_input="${net_input%$'\r'}"
+    if [[ -z "$net_input" ]]; then
+      die "组网名称不能为空。"
+    fi
+    validate_whitelist "$net_input"
+    WHITELIST="$net_input"
+  fi
+}
+
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -389,6 +449,10 @@ parse_args() {
         MODE="check"
         shift
         ;;
+      --interactive-test)
+        INTERACTIVE_TEST="1"
+        shift
+        ;;
       -h|--help)
         usage
         exit 0
@@ -398,6 +462,12 @@ parse_args() {
         ;;
     esac
   done
+
+  if [[ -z "$MODE" && "$CHECK_ONLY" != "1" ]]; then
+    if [[ -t 0 || "$INTERACTIVE_TEST" == "1" ]]; then
+      interactive_menu
+    fi
+  fi
 
   if [[ "$CHECK_ONLY" == "1" ]]; then
     return 0

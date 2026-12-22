@@ -629,6 +629,10 @@ main() {
           ;;
       esac
     fi
+    if [[ $(( attempt % 3 )) -eq 0 ]]; then
+      local elapsed=$(( attempt * poll_interval ))
+      info "Waiting for remote ${MODE} (${elapsed}s, status=${status})..."
+    fi
     sleep "$poll_interval"
   done
 
