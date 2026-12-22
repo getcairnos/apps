@@ -143,7 +143,7 @@ sudo bash "$SCRIPT" --whitelist "YOUR_MESH_NAME"
 
 ```bash
 SCRIPT=/tmp/setup-cairn-egress.sh
-EXPECT_SHA256="deb33a4b9e43f0829dc3660d7766467c14edf67fe8290e5e8f03085c70dbbbe4"
+EXPECT_SHA256="dec7c8b7b23e154f53503c1ad4f3f7334943ddaad0c06d077278d65998ce8f01"
 for U in \
   "https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-egress.sh" \
   "https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-egress.sh" \

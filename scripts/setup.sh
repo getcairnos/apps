@@ -14,10 +14,10 @@ RELAY_SCRIPT_NAME="setup-cairn-relay.sh"
 RELAY_SCRIPT_SHA256="55ad3d03ea8c964020f953a50d158b264d21d52cf2c546d99f0f78412d18f338"
 
 EGRESS_SCRIPT_NAME="setup-cairn-egress.sh"
-EGRESS_SCRIPT_SHA256="deb33a4b9e43f0829dc3660d7766467c14edf67fe8290e5e8f03085c70dbbbe4"
+EGRESS_SCRIPT_SHA256="dec7c8b7b23e154f53503c1ad4f3f7334943ddaad0c06d077278d65998ce8f01"
 
 COMPUTE_SCRIPT_NAME="install-compute-agent.sh"
-COMPUTE_SCRIPT_SHA256="24a061211ece3e8d51c3ad621b96bfa27f35acc09e326a00855f5cd1167a8426"
+COMPUTE_SCRIPT_SHA256="6f78cd5634081e14f6614325039cfd2a3e236f224792cd60bb231d4cd6e33631"
 
 COS_BASE_URL="https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops"
 GH_RAW_BASE_URL="https://raw.githubusercontent.com/getcairnos/apps/main/scripts"

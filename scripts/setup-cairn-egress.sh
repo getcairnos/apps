@@ -370,6 +370,48 @@ detect_public_ip() {
   return 1
 }
 
+detect_local_outgoing_ipv4() {
+  local ip_cmd=""
+  if command -v ip >/dev/null 2>&1; then
+    ip_cmd="$(command -v ip)"
+  elif [[ -x /usr/sbin/ip ]]; then
+    ip_cmd="/usr/sbin/ip"
+  elif [[ -x /sbin/ip ]]; then
+    ip_cmd="/sbin/ip"
+  else
+    return 1
+  fi
+
+  local probe=""
+  local route_pair=""
+  local dev_val=""
+  local ip_val=""
+  for probe in 1.1.1.1 8.8.8.8; do
+    route_pair="$("$ip_cmd" -4 route get "$probe" 2>/dev/null | awk '{dev=""; src=""; for(i=1;i<=NF;i++){if($i=="dev" && (i+1)<=NF) dev=$(i+1); if($i=="src" && (i+1)<=NF) src=$(i+1);} if(src!="") {print dev " " src; exit}}' || true)"
+    dev_val="$(printf '%s' "$route_pair" | awk '{print $1}')"
+    ip_val="$(printf '%s' "$route_pair" | awk '{print $2}' | tr -d '[:space:]')"
+    # Reject virtual, tunnel, mesh, and loopback interfaces so ephemeral VPN/EasyTier DHCP IPs are never pinned.
+    if [[ -n "$dev_val" && "$dev_val" =~ ^(lo|tun|utun|tap|easytier|et[0-9]|wg|tailscale|docker|br-|veth) ]]; then
+      continue
+    fi
+    if [[ "$ip_val" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      local o1="" o2="" o3="" o4=""
+      IFS='.' read -r o1 o2 o3 o4 <<EOF
+${ip_val}
+EOF
+      if [[ "$o1" =~ ^(0|[1-9][0-9]*)$ && "$o2" =~ ^(0|[1-9][0-9]*)$ && "$o3" =~ ^(0|[1-9][0-9]*)$ && "$o4" =~ ^(0|[1-9][0-9]*)$ ]] \
+        && [[ "$o1" -le 255 && "$o2" -le 255 && "$o3" -le 255 && "$o4" -le 255 ]] \
+        && [[ "$o1" -ne 0 && "$o1" -ne 127 ]] \
+        && ! [[ "$o1" -eq 169 && "$o2" -eq 254 ]]; then
+        printf '%s' "$ip_val"
+        return 0
+      fi
+    fi
+  done
+
+  return 1
+}
+
 configure_ufw_if_active() {
   if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi '^Status: active'; then
     ufw allow "${GATEWAY_PORT}/tcp" comment "CairnOS Egress Gateway TLS" >/dev/null 2>&1 || true
@@ -458,12 +500,19 @@ HEALTHEOF
     cp -a "$SQUID_CONF" "${SQUID_CONF}.cairn-orig"
   fi
 
+  local outgoing_ipv4=""
+  outgoing_ipv4="$(detect_local_outgoing_ipv4 || true)"
+  local squid_outgoing_line="# tcp_outgoing_address omitted (no local IPv4 default route detected)"
+  if [[ -n "$outgoing_ipv4" ]]; then
+    squid_outgoing_line="tcp_outgoing_address ${outgoing_ipv4}"
+  fi
+
   cat > "$SQUID_CONF" <<SQUIDEOF
 # Managed by CairnOS setup-cairn-egress.sh (native loopback-only Squid)
 http_port 127.0.0.1:3128
 
 auth_param basic program ${BASIC_NCSA_AUTH} ${SQUID_PASSWD_FILE}
-auth_param basic children 5 startup=1 idle=1
+auth_param basic children 10 startup=5 idle=2
 auth_param basic realm Cairn Enterprise Egress Gateway
 auth_param basic credentialsttl 2 hours
 
@@ -477,6 +526,11 @@ http_access deny !method_connect
 # Allow authenticated CONNECT tunnels only
 http_access allow method_connect authenticated
 http_access deny all
+
+# Prefer pure IPv4 egress on local interface (works on direct-IP and NAT VPS; avoids obsolete dns_v4_first)
+# and disable ICMPv6 pinger SendEcho storms
+${squid_outgoing_line}
+pinger_enable off
 
 # Hide proxy headers/version and disable disk cache
 httpd_suppress_version_string on
