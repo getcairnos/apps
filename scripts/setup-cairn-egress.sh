@@ -58,6 +58,25 @@ die() {
   exit 1
 }
 
+sanitize_error_detail() {
+  local raw="${1:-}"
+  printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-' | cut -c1-32
+}
+
+die_with_code() {
+  local code="$1"
+  local detail=""
+  detail="$(sanitize_error_detail "${2:-}")"
+  local hint="${3:-}"
+  printf 'CAIRN_ERR_CODE=%s\n' "$code" >&2
+  printf 'CAIRN_ERR_DETAIL=%s\n' "$detail" >&2
+  if [[ -n "$hint" ]]; then
+    printf 'CAIRN_ERR_HINT=%s\n' "$hint" >&2
+  fi
+  printf '[ERROR] [%s] %s\n' "$code" "${hint:-$detail}" >&2
+  exit 1
+}
+
 cleanup() {
   if [[ -n "${CURL_AUTH_CFG:-}" && -f "${CURL_AUTH_CFG:-}" ]]; then
     rm -f "$CURL_AUTH_CFG" 2>/dev/null || true
@@ -143,7 +162,7 @@ validate_label() {
 }
 
 json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+  printf '%s' "${1:-}" | tr -d '[:cntrl:]' | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
 parse_args() {
@@ -199,7 +218,7 @@ detect_arch() {
   case "$raw" in
     x86_64|amd64)   printf '%s' "x86_64" ;;
     aarch64|arm64)  printf '%s' "aarch64" ;;
-    *)              die "Unsupported CPU architecture: ${raw} (supported: x86_64, aarch64)" ;;
+    *)              die_with_code "ERR_UNSUPPORTED_OS" "$(sanitize_error_detail "$raw")" "Unsupported CPU architecture: ${raw} (supported: x86_64, aarch64)" ;;
   esac
 }
 
@@ -317,27 +336,215 @@ detect_service_users() {
   fi
 }
 
+detect_port_owner() {
+  local port="$1"
+  local proc_name=""
+  local listening="0"
+
+  if command -v ss >/dev/null 2>&1; then
+    local ss_line=""
+    ss_line="$(ss -H -ltnp "sport = :${port}" 2>/dev/null | head -n 1 || true)"
+    if [[ -z "$ss_line" ]]; then
+      ss_line="$(ss -H -ltn "sport = :${port}" 2>/dev/null | head -n 1 || true)"
+    fi
+    if [[ -n "$ss_line" ]]; then
+      listening="1"
+      proc_name="$(printf '%s\n' "$ss_line" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | head -n 1 || true)"
+    fi
+  fi
+
+  if [[ -z "$proc_name" ]] && command -v lsof >/dev/null 2>&1; then
+    local lsof_name=""
+    lsof_name="$(lsof -nP -iTCP:"${port}" -sTCP:LISTEN -F c 2>/dev/null | awk '/^c/{print substr($0,2); exit}' || true)"
+    if [[ -n "$lsof_name" ]]; then
+      listening="1"
+      proc_name="$lsof_name"
+    fi
+  fi
+
+  if [[ -z "$proc_name" ]] && command -v netstat >/dev/null 2>&1; then
+    local ns_line=""
+    ns_line="$(netstat -ltnp 2>/dev/null | awk -v p="$port" '$4 ~ ("(:|\\.)" p "$") {print $0; exit}' || true)"
+    if [[ -n "$ns_line" ]]; then
+      listening="1"
+      local prog_col=""
+      prog_col="$(printf '%s\n' "$ns_line" | awk '{print $NF}')"
+      case "$prog_col" in
+        */*)
+          proc_name="${prog_col#*/}"
+          proc_name="${proc_name%%:*}"
+          ;;
+      esac
+    fi
+  fi
+
+  if [[ "$listening" == "0" ]]; then
+    local tcp_files=()
+    [[ -r /proc/net/tcp ]] && tcp_files+=(/proc/net/tcp)
+    [[ -r /proc/net/tcp6 ]] && tcp_files+=(/proc/net/tcp6)
+    if [[ ${#tcp_files[@]} -gt 0 ]]; then
+      local hex_port=""
+      hex_port="$(printf '%04X' "$port" 2>/dev/null || true)"
+      if [[ -n "$hex_port" ]]; then
+        if awk -v hp=":${hex_port}$" 'FNR>1 && $4=="0A" && toupper($2) ~ hp { found=1; exit } END { exit !found }' "${tcp_files[@]}" 2>/dev/null; then
+          listening="1"
+        fi
+      fi
+    fi
+  fi
+
+  if [[ "$listening" == "0" ]]; then
+    printf '%s' ""
+    return 0
+  fi
+
+  proc_name="$(sanitize_error_detail "$proc_name")"
+  if [[ -z "$proc_name" ]]; then
+    proc_name="unknown"
+  fi
+  printf '%s' "$proc_name"
+}
+
+check_port_available_before_install() {
+  local port="$1"
+  local owner=""
+  owner="$(detect_port_owner "$port")"
+  if [[ -z "$owner" ]]; then
+    return 0
+  fi
+
+  if [[ "$owner" == "nginx" ]]; then
+    if [[ -f "$INIT_MARKER" ]] || grep -qs 'Managed by CairnOS setup-cairn-egress.sh' "$NGINX_CONF" 2>/dev/null; then
+      log "Port ${port} is held by existing CairnOS-managed nginx; continuing idempotent setup."
+      return 0
+    fi
+  fi
+
+  die_with_code "ERR_PORT_443_BUSY" "$owner" \
+    "Port ${port} is already in use by '${owner}' (non-CairnOS service). Stop it first (e.g. systemctl stop ${owner}) or specify another port with --egress-port."
+}
+
+detect_apt_lock_holder() {
+  local lock_files=(
+    "/var/lib/dpkg/lock-frontend"
+    "/var/lib/dpkg/lock"
+    "/var/lib/apt/lists/lock"
+    "/var/cache/apt/archives/lock"
+  )
+  local lf="" pid="" comm=""
+
+  local checked_by_tool="0"
+  if command -v fuser >/dev/null 2>&1; then
+    checked_by_tool="1"
+    for lf in "${lock_files[@]}"; do
+      if [[ -e "$lf" ]]; then
+        pid="$(fuser "$lf" 2>/dev/null | awk '{print $1}' | tr -cd '0-9' || true)"
+        if [[ -n "$pid" ]]; then
+          comm="$(cat "/proc/${pid}/comm" 2>/dev/null | tr -d '\r\n' || true)"
+          comm="$(sanitize_error_detail "$comm")"
+          printf '%s' "${comm:-dpkg-lock}"
+          return 0
+        fi
+      fi
+    done
+  fi
+
+  if command -v lsof >/dev/null 2>&1; then
+    checked_by_tool="1"
+    for lf in "${lock_files[@]}"; do
+      if [[ -e "$lf" ]]; then
+        comm="$(lsof -F c "$lf" 2>/dev/null | awk '/^c/{print substr($0,2); exit}' || true)"
+        if [[ -n "$comm" ]]; then
+          comm="$(sanitize_error_detail "$comm")"
+          printf '%s' "${comm:-dpkg-lock}"
+          return 0
+        fi
+      fi
+    done
+  fi
+
+  if [[ "$checked_by_tool" == "1" ]]; then
+    printf '%s' ""
+    return 0
+  fi
+
+  local pdir="" pcomm=""
+  for pdir in /proc/[0-9]*; do
+    [[ -r "${pdir}/comm" ]] || continue
+    pcomm="$(cat "${pdir}/comm" 2>/dev/null | tr -d '\r\n' || true)"
+    case "$pcomm" in
+      apt|apt-get|dpkg|unattended-upgr|apt.systemd.dai)
+        printf '%s' "$(sanitize_error_detail "$pcomm")"
+        return 0
+        ;;
+    esac
+  done
+
+  printf '%s' ""
+  return 0
+}
+
+wait_for_apt_locks() {
+  local max_wait="${CAIRN_APT_LOCK_TIMEOUT:-30}"
+  case "$max_wait" in ''|*[!0-9]*) max_wait=30 ;; esac
+  local elapsed=0
+  local holder=""
+
+  while true; do
+    holder="$(detect_apt_lock_holder)"
+    if [[ -z "$holder" ]]; then
+      return 0
+    fi
+    if [[ "$elapsed" -ge "$max_wait" ]]; then
+      die_with_code "ERR_APT_LOCK" "$holder" \
+        "apt/dpkg lock held by '${holder}' for over ${max_wait}s (common during first-boot unattended-upgrades); wait 1 minute and retry."
+    fi
+    if [[ "$elapsed" -eq 0 ]]; then
+      log "Waiting for apt/dpkg lock held by '${holder}' (up to ${max_wait}s)..."
+    fi
+    sleep 2
+    elapsed=$(( elapsed + 2 ))
+  done
+}
+
 install_native_packages() {
   log "1/5 Installing lightweight native packages (nginx, libnginx-mod-stream, squid, openssl, curl)"
   if command -v apt-get >/dev/null 2>&1; then
+    wait_for_apt_locks
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y --no-install-recommends \
-      nginx libnginx-mod-stream squid openssl curl ca-certificates iproute2 >/dev/null
+    local apt_err="${TMP_DIR}/apt-err.log"
+    rm -f "$apt_err"
+    if ! apt-get -o DPkg::Lock::Timeout=10 update -qq 2>"$apt_err"; then
+      if grep -Eqi 'Could not get lock|Unable to acquire the dpkg|Waiting for cache lock|is another process using it' "$apt_err" 2>/dev/null; then
+        die_with_code "ERR_APT_LOCK" "dpkg-lock" "apt-get update blocked by dpkg/apt lock; wait 1 minute and retry."
+      fi
+      cat "$apt_err" >&2 || true
+      die_with_code "ERR_APT_FAILED" "apt-update" "apt-get update failed; check package mirror reachability and network."
+    fi
+    rm -f "$apt_err"
+    if ! apt-get -o DPkg::Lock::Timeout=10 install -y --no-install-recommends \
+      nginx libnginx-mod-stream squid openssl curl ca-certificates iproute2 >/dev/null 2>"$apt_err"; then
+      if grep -Eqi 'Could not get lock|Unable to acquire the dpkg|Waiting for cache lock|is another process using it' "$apt_err" 2>/dev/null; then
+        die_with_code "ERR_APT_LOCK" "dpkg-lock" "apt-get install blocked by dpkg/apt lock; wait 1 minute and retry."
+      fi
+      cat "$apt_err" >&2 || true
+      die_with_code "ERR_APT_FAILED" "apt-install" "apt-get install failed for nginx/squid/openssl; check OS version and package mirrors."
+    fi
+    rm -f "$apt_err"
   else
-    die "apt-get not found. This installer targets Debian 12+ / Ubuntu 22.04+/24.04."
+    die_with_code "ERR_UNSUPPORTED_OS" "no-apt-get" "apt-get not found. This installer targets Debian 12+ / Ubuntu 22.04+/24.04."
   fi
 
   local req_cmd=""
   for req_cmd in nginx squid openssl curl sha256sum base64 systemctl; do
     if ! command -v "$req_cmd" >/dev/null 2>&1; then
-      die "Missing required command after package installation: ${req_cmd}"
+      die_with_code "ERR_APT_FAILED" "$req_cmd" "Missing required command after package installation: ${req_cmd}"
     fi
   done
 
   BASIC_NCSA_AUTH="$(detect_basic_ncsa_auth || true)"
   if [[ -z "$BASIC_NCSA_AUTH" ]]; then
-    die "Squid basic_ncsa_auth helper not found under /usr/lib/squid, /usr/lib/squid3, or /usr/libexec/squid."
+    die_with_code "ERR_APT_FAILED" "basic_ncsa_auth" "Squid basic_ncsa_auth helper not found under /usr/lib/squid, /usr/lib/squid3, or /usr/libexec/squid."
   fi
 
   detect_service_users
@@ -464,6 +671,9 @@ write_gateway_configs() {
 
   # 2. Extract 64-char lowercase DER SHA-256 fingerprint
   TLS_PIN="$(openssl x509 -in "${CERT_DIR}/server.crt" -outform der | sha256sum | awk '{print $1}' | tr 'A-F' 'a-f')"
+  if [[ ! "$TLS_PIN" =~ ^[0-9a-f]{64}$ ]]; then
+    die_with_code "ERR_TLS_PIN" "x509-sha256" "Failed to compute 64-char DER SHA-256 TLS certificate pin."
+  fi
 
   # 3. Write SHA-512 crypt Basic Auth file for native Squid (0640 root:proxy)
   local pass_hash
@@ -771,13 +981,15 @@ run_self_checks() {
     CURL_AUTH_CFG=""
   fi
 
-  local esc_host esc_pin esc_cred
+  local esc_host esc_pin esc_cred esc_ngx esc_sqd
   esc_host="$(json_escape "$host")"
   esc_pin="$(json_escape "$pin")"
   esc_cred="$(json_escape "$IMPORT_URI_FILE")"
+  esc_ngx="$(json_escape "$nginx_state")"
+  esc_sqd="$(json_escape "$squid_state")"
 
   printf 'JSON_REPORT={"public_ip":"%s","port":%s,"tls_pin_sha256":"%s","nginx":"%s","squid":"%s","port_listen":%s,"no_407_ok":%s,"auth_ok":%s,"cred_file":"%s"}\n' \
-    "$esc_host" "$port" "$esc_pin" "$nginx_state" "$squid_state" "$port_listen" "$no_407_ok" "$auth_ok" "$esc_cred"
+    "$esc_host" "$port" "$esc_pin" "$esc_ngx" "$esc_sqd" "$port_listen" "$no_407_ok" "$auth_ok" "$esc_cred"
 
   if [[ "$PRINT_URI" == "1" ]]; then
     if [[ -r "$IMPORT_URI_FILE" ]]; then
@@ -869,6 +1081,7 @@ main() {
   chmod 0700 "$TMP_DIR"
 
   ensure_low_mem_swap
+  check_port_available_before_install "$GATEWAY_PORT"
   install_native_packages
 
   local proxy_user=""
@@ -914,7 +1127,7 @@ main() {
       PUBLIC_HOST="$(detect_public_ip || true)"
     fi
     if [[ -z "$PUBLIC_HOST" ]]; then
-      die "Failed to auto-detect public IPv4. Please re-run with --host PUBLIC_IP_OR_DOMAIN."
+      die_with_code "ERR_NO_IPV4_ROUTE" "public-ipv4" "Failed to auto-detect public IPv4. Please re-run with --host PUBLIC_IP_OR_DOMAIN."
     fi
     validate_host "$PUBLIC_HOST"
 
@@ -943,4 +1156,6 @@ main() {
   run_self_checks "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass" "$TLS_PIN"
 }
 
-main "$@"
+if [[ "${CAIRN_EGRESS_LIB_ONLY:-0}" != "1" ]]; then
+  main "$@"
+fi

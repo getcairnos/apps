@@ -14,7 +14,7 @@ RELAY_SCRIPT_NAME="setup-cairn-relay.sh"
 RELAY_SCRIPT_SHA256="55ad3d03ea8c964020f953a50d158b264d21d52cf2c546d99f0f78412d18f338"
 
 EGRESS_SCRIPT_NAME="setup-cairn-egress.sh"
-EGRESS_SCRIPT_SHA256="dec7c8b7b23e154f53503c1ad4f3f7334943ddaad0c06d077278d65998ce8f01"
+EGRESS_SCRIPT_SHA256="436118eaf8546b3ad2df5281975c3a05853e04274ee10e6a496ca21e3637d777"
 
 COMPUTE_SCRIPT_NAME="install-compute-agent.sh"
 COMPUTE_SCRIPT_SHA256="6f78cd5634081e14f6614325039cfd2a3e236f224792cd60bb231d4cd6e33631"
@@ -50,6 +50,10 @@ MIRROR_URL=""
 
 LOG_FILE="/tmp/cairn-setup-all.log"
 TMP_DIR=""
+SETUP_START_EPOCH="$(date +%s 2>/dev/null || printf '0')"
+DIAG_CODE=""
+CACHED_ASN=""
+CACHED_REGION=""
 
 die() {
   printf '[ERROR] %s\n' "$*" >&2
@@ -601,6 +605,221 @@ json_escape() {
   printf '%s' "${1:-}" | tr -d '[:cntrl:]' | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
+sanitize_error_detail() {
+  local raw="${1:-}"
+  printf '%s' "$raw" | tr -cd 'A-Za-z0-9._-' | cut -c1-32
+}
+
+normalize_error_code() {
+  local raw="${1:-}"
+  local fallback="${2:-ERR_EGRESS_HEALTH}"
+  case "$raw" in
+    "") printf '%s' "" ;;
+    ERR_PORT_443_BUSY|ERR_APT_LOCK|ERR_APT_FAILED|ERR_UNSUPPORTED_OS|ERR_NO_IPV4_ROUTE|ERR_MESH_NO_IP|ERR_EGRESS_HEALTH|ERR_TLS_PIN|ERR_RELAY_FAILED)
+      printf '%s' "$raw"
+      ;;
+    *)
+      printf '%s' "$fallback"
+      ;;
+  esac
+}
+
+calc_duration_sec() {
+  local now_epoch=""
+  now_epoch="$(date +%s 2>/dev/null || printf '0')"
+  case "$SETUP_START_EPOCH" in ''|*[!0-9]*) SETUP_START_EPOCH=0 ;; esac
+  case "$now_epoch" in ''|*[!0-9]*) now_epoch=0 ;; esac
+  if [[ "$SETUP_START_EPOCH" -gt 0 && "$now_epoch" -ge "$SETUP_START_EPOCH" ]]; then
+    printf '%s' "$(( now_epoch - SETUP_START_EPOCH ))"
+  else
+    printf '%s' "0"
+  fi
+}
+
+ensure_diag_code() {
+  if [[ -n "${DIAG_CODE:-}" ]]; then
+    return 0
+  fi
+  local day_str=""
+  day_str="$(date -u +%Y%m%d 2>/dev/null || date +%Y%m%d 2>/dev/null || printf '19700101')"
+  local suffix=""
+  if command -v openssl >/dev/null 2>&1; then
+    suffix="$(openssl rand -hex 3 2>/dev/null | tr 'a-f' 'A-F' | tr -cd 'A-F0-9' | cut -c1-6 || true)"
+  fi
+  if [[ "${#suffix}" -lt 6 && -r /dev/urandom ]] && command -v od >/dev/null 2>&1; then
+    suffix="$(od -An -N3 -tx1 /dev/urandom 2>/dev/null | tr -d ' \t\r\n' | tr 'a-f' 'A-F' | tr -cd 'A-F0-9' | cut -c1-6 || true)"
+  fi
+  if [[ "${#suffix}" -lt 6 ]]; then
+    suffix="$(printf '%02X%04X' "$(( ${RANDOM:-0} % 256 ))" "$(( ($$ + ${RANDOM:-0}) % 65536 ))" | cut -c1-6)"
+  fi
+  DIAG_CODE="CRNV-${day_str}-${suffix}"
+}
+
+generate_diag_code() {
+  ensure_diag_code
+  printf '%s' "$DIAG_CODE"
+}
+
+detect_os_slug() {
+  local os_id="" os_ver="" slug=""
+  if [[ -r /etc/os-release ]]; then
+    os_id="$(awk -F= '/^ID=/{v=$2; gsub(/^"|"$/, "", v); print tolower(v); exit}' /etc/os-release 2>/dev/null || true)"
+    os_ver="$(awk -F= '/^VERSION_ID=/{v=$2; gsub(/^"|"$/, "", v); print tolower(v); exit}' /etc/os-release 2>/dev/null || true)"
+  fi
+  if [[ -n "$os_id" && -n "$os_ver" ]]; then
+    slug="${os_id}-${os_ver}"
+  elif [[ -n "$os_id" ]]; then
+    slug="$os_id"
+  else
+    slug="$(uname -s 2>/dev/null | tr '[:upper:]' '[:lower:]' || printf 'unknown')"
+  fi
+  slug="$(printf '%s' "$slug" | tr -cd 'a-z0-9._-' | cut -c1-32)"
+  [[ -z "$slug" ]] && slug="unknown"
+  printf '%s' "$slug"
+}
+
+detect_ram_tier() {
+  local cores="0"
+  if command -v nproc >/dev/null 2>&1; then
+    cores="$(nproc 2>/dev/null | tr -cd '0-9' || printf '0')"
+  elif [[ -r /proc/cpuinfo ]]; then
+    cores="$(grep -c '^processor' /proc/cpuinfo 2>/dev/null || printf '0')"
+  fi
+  case "$cores" in ''|*[!0-9]*) cores=0 ;; esac
+
+  local mem_kb="0"
+  if [[ -r /proc/meminfo ]]; then
+    mem_kb="$(awk '/^MemTotal:/{print $2; exit}' /proc/meminfo 2>/dev/null || printf '0')"
+  fi
+  case "$mem_kb" in ''|*[!0-9]*) mem_kb=0 ;; esac
+
+  if [[ "$cores" -le 0 || "$mem_kb" -le 0 ]]; then
+    printf '%s' "unknown"
+    return 0
+  fi
+
+  local mem_mb=$(( mem_kb / 1024 ))
+  local mem_lbl=""
+  if [[ "$mem_mb" -lt 768 ]]; then
+    mem_lbl="512m"
+  elif [[ "$mem_mb" -lt 1536 ]]; then
+    mem_lbl="1g"
+  elif [[ "$mem_mb" -lt 3072 ]]; then
+    mem_lbl="2g"
+  elif [[ "$mem_mb" -lt 6144 ]]; then
+    mem_lbl="4g"
+  elif [[ "$mem_mb" -lt 12288 ]]; then
+    mem_lbl="8g"
+  else
+    mem_lbl="$(( (mem_mb + 512) / 1024 ))g"
+  fi
+  printf '%sc%s' "$cores" "$mem_lbl"
+}
+
+detect_has_ipv6() {
+  if command -v ip >/dev/null 2>&1; then
+    if ip -6 addr show scope global 2>/dev/null | grep -q 'inet6 '; then
+      printf '%s' "true"
+      return 0
+    fi
+  elif [[ -r /proc/net/if_inet6 ]]; then
+    if awk '$4 == "00" { found=1; exit } END { exit !found }' /proc/net/if_inet6 2>/dev/null; then
+      printf '%s' "true"
+      return 0
+    fi
+  fi
+  printf '%s' "false"
+}
+
+detect_default_iface() {
+  local iface=""
+  if command -v ip >/dev/null 2>&1; then
+    iface="$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev" && (i+1)<=NF){print $(i+1); exit}}' || true)"
+  fi
+  if [[ -z "$iface" && -r /proc/net/route ]]; then
+    iface="$(awk 'NR>1 && $2=="00000000" {print $1; exit}' /proc/net/route 2>/dev/null || true)"
+  fi
+  iface="$(printf '%s' "$iface" | tr -cd 'A-Za-z0-9._-' | cut -c1-16)"
+  [[ -z "$iface" ]] && iface="unknown"
+  printf '%s' "$iface"
+}
+
+sanitize_asn() {
+  local raw=""
+  raw="$(printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9')"
+  if [[ "$raw" =~ ^AS[0-9]{1,10}$ ]]; then
+    printf '%s' "$raw"
+  else
+    printf '%s' "unknown"
+  fi
+}
+
+sanitize_region() {
+  local raw=""
+  raw="$(printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9-' | sed 's/^-*//;s/-*$//' | cut -c1-16)"
+  if [[ "$raw" =~ ^[A-Z]{2}(-[A-Z0-9]{1,12})?$ ]]; then
+    printf '%s' "$raw"
+  else
+    printf '%s' "unknown"
+  fi
+}
+
+probe_asn_region_fast() {
+  if [[ -n "$CACHED_ASN" || -n "$CACHED_REGION" ]]; then
+    return 0
+  fi
+  CACHED_ASN="unknown"
+  CACHED_REGION="unknown"
+  if ! command -v curl >/dev/null 2>&1; then
+    return 0
+  fi
+  local raw=""
+  raw="$(curl -sS --connect-timeout 1 --max-time 2 "http://ip-api.com/json/?fields=status,countryCode,region,as" 2>/dev/null || true)"
+  if [[ -n "$raw" ]] && printf '%s' "$raw" | grep -q '"status"[[:space:]]*:[[:space:]]*"success"'; then
+    local as_raw="" cc="" reg=""
+    as_raw="$(extract_json_str "$raw" "as")"
+    cc="$(extract_json_str "$raw" "countryCode")"
+    reg="$(extract_json_str "$raw" "region")"
+    CACHED_ASN="$(sanitize_asn "$(printf '%s' "$as_raw" | awk '{print $1}')")"
+    if [[ -n "$cc" && -n "$reg" ]]; then
+      CACHED_REGION="$(sanitize_region "${cc}-${reg}")"
+    elif [[ -n "$cc" ]]; then
+      CACHED_REGION="$(sanitize_region "$cc")"
+    fi
+  fi
+}
+
+build_env_fingerprint_json() {
+  local asn_in="${1:-unknown}"
+  local region_in="${2:-unknown}"
+  local fp_os fp_virt fp_ram fp_v6 fp_iface fp_asn fp_reg
+  fp_os="$(detect_os_slug)"
+  fp_virt="$(detect_virt_type | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-' | cut -c1-16)"
+  [[ -z "$fp_virt" ]] && fp_virt="unknown"
+  fp_ram="$(detect_ram_tier)"
+  fp_v6="$(detect_has_ipv6)"
+  fp_iface="$(detect_default_iface)"
+  fp_asn="$(sanitize_asn "$asn_in")"
+  fp_reg="$(sanitize_region "$region_in")"
+  printf '{"os":"%s","virt":"%s","ram_tier":"%s","has_ipv6":%s,"default_iface":"%s","asn":"%s","region":"%s"}' \
+    "$(json_escape "$fp_os")" \
+    "$(json_escape "$fp_virt")" \
+    "$(json_escape "$fp_ram")" \
+    "$fp_v6" \
+    "$(json_escape "$fp_iface")" \
+    "$(json_escape "$fp_asn")" \
+    "$(json_escape "$fp_reg")"
+}
+
+extract_cairn_err_field() {
+  local log_path="$1"
+  local key="$2"
+  if [[ ! -r "$log_path" ]]; then
+    return 0
+  fi
+  grep "^${key}=" "$log_path" 2>/dev/null | tail -n 1 | cut -d'=' -f2- | tr -d '\r\n' || true
+}
+
 extract_json_str() {
   local json="$1"
   local key="$2"
@@ -729,8 +948,11 @@ check_port_443_free() {
     printf '%s' "true"
     return 0
   fi
-  if [[ -r /proc/net/tcp || -r /proc/net/tcp6 ]]; then
-    if awk 'NR>1 && $4=="0A" && $2 ~ /:01BB$/ { found=1; exit } END { exit !found }' /proc/net/tcp /proc/net/tcp6 2>/dev/null; then
+  local tcp_files=()
+  [[ -r /proc/net/tcp ]] && tcp_files+=(/proc/net/tcp)
+  [[ -r /proc/net/tcp6 ]] && tcp_files+=(/proc/net/tcp6)
+  if [[ ${#tcp_files[@]} -gt 0 ]]; then
+    if awk 'FNR>1 && $4=="0A" && toupper($2) ~ /:01BB$/ { found=1; exit } END { exit !found }' "${tcp_files[@]}" 2>/dev/null; then
       printf '%s' "false"
       return 0
     fi
@@ -774,15 +996,30 @@ run_check_only() {
   local port_443_free=""
   port_443_free="$(check_port_443_free)"
 
+  ensure_diag_code
+  local diag_code="$DIAG_CODE"
+  local fp_os fp_virt fp_ram fp_v6 fp_iface
+  fp_os="$(detect_os_slug)"
+  fp_virt="$(printf '%s' "$virt_val" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9._-' | cut -c1-16)"
+  [[ -z "$fp_virt" ]] && fp_virt="unknown"
+  fp_ram="$(detect_ram_tier)"
+  fp_v6="$(detect_has_ipv6)"
+  fp_iface="$(detect_default_iface)"
+
   if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
     CHK_OS="$os_label" CHK_ARCH="$arch_val" CHK_VIRT="$virt_val" \
     CHK_RAM_TOTAL="$ram_total_mb" CHK_RAM_AVAIL="$ram_avail_mb" \
     CHK_DISK_FREE="$disk_free_gb" CHK_P443_FREE="$port_443_free" \
+    CHK_DIAG_CODE="$diag_code" CHK_FP_OS="$fp_os" CHK_FP_VIRT="$fp_virt" \
+    CHK_FP_RAM="$fp_ram" CHK_FP_V6="$fp_v6" CHK_FP_IFACE="$fp_iface" \
+    CHK_START_EPOCH="$SETUP_START_EPOCH" \
     python3 - <<'PYEOF'
 import concurrent.futures
 import json
 import os
+import re
 import subprocess
+import time
 
 def run_curl(args, timeout=4):
     try:
@@ -797,17 +1034,34 @@ def run_curl(args, timeout=4):
     except Exception:
         return 1, ""
 
+def sanitize_asn(val):
+    s = re.sub(r"[^A-Z0-9]", "", str(val or "").upper())
+    return s if re.fullmatch(r"AS[0-9]{1,10}", s) else "unknown"
+
+def sanitize_region(cc, reg):
+    c = re.sub(r"[^A-Z]", "", str(cc or "").upper())[:2]
+    r = re.sub(r"[^A-Z0-9]", "", str(reg or "").upper())[:12]
+    if len(c) == 2 and r:
+        cand = f"{c}-{r}"[:16]
+    elif len(c) == 2:
+        cand = c
+    else:
+        return "unknown"
+    return cand if re.fullmatch(r"[A-Z]{2}(-[A-Z0-9]{1,12})?", cand) else "unknown"
+
 def probe_geo():
     info = {
         "public_ip": "",
         "country": "",
+        "country_code": "",
+        "region_code": "",
         "city": "",
         "asn": "",
         "org": "",
         "proxy": None,
         "hosting": None,
     }
-    rc, out = run_curl(["http://ip-api.com/json/?fields=status,query,country,city,as,org,isp,proxy,hosting"])
+    rc, out = run_curl(["http://ip-api.com/json/?fields=status,query,country,countryCode,region,city,as,org,isp,proxy,hosting"])
     if rc == 0 and out:
         try:
             d = json.loads(out)
@@ -820,6 +1074,8 @@ def probe_geo():
                     org = parts[1] if len(parts) > 1 else as_raw
                 info["public_ip"] = str(d.get("query", "") or "").strip()
                 info["country"] = str(d.get("country", "") or "").strip()
+                info["country_code"] = str(d.get("countryCode", "") or "").strip()
+                info["region_code"] = str(d.get("region", "") or "").strip()
                 info["city"] = str(d.get("city", "") or "").strip()
                 info["asn"] = asn
                 info["org"] = org
@@ -838,6 +1094,8 @@ def probe_geo():
             org = parts[1] if asn and len(parts) > 1 else org_raw
             info["public_ip"] = str(d2.get("ip", "") or "").strip()
             info["country"] = str(d2.get("country", "") or "").strip()
+            info["country_code"] = str(d2.get("country", "") or "").strip()
+            info["region_code"] = str(d2.get("region", "") or "").strip()
             info["city"] = str(d2.get("city", "") or "").strip()
             info["asn"] = asn
             info["org"] = org
@@ -881,10 +1139,31 @@ try:
     disk_free = float(os.environ.get("CHK_DISK_FREE", "0.0"))
 except Exception:
     disk_free = 0.0
+try:
+    start_ep = int(os.environ.get("CHK_START_EPOCH", "0"))
+    now_ep = int(time.time())
+    duration_sec = max(0, now_ep - start_ep) if start_ep > 0 else 0
+except Exception:
+    duration_sec = 0
+
+env_fp = {
+    "os": os.environ.get("CHK_FP_OS", "unknown") or "unknown",
+    "virt": os.environ.get("CHK_FP_VIRT", "unknown") or "unknown",
+    "ram_tier": os.environ.get("CHK_FP_RAM", "unknown") or "unknown",
+    "has_ipv6": os.environ.get("CHK_FP_V6", "false") == "true",
+    "default_iface": os.environ.get("CHK_FP_IFACE", "unknown") or "unknown",
+    "asn": sanitize_asn(geo.get("asn", "")),
+    "region": sanitize_region(geo.get("country_code", ""), geo.get("region_code", "")),
+}
 
 report = {
     "mode": "check-only",
     "ok": True,
+    "diag_code": os.environ.get("CHK_DIAG_CODE", ""),
+    "env_fingerprint": env_fp,
+    "error_code": "",
+    "error_detail": "",
+    "duration_sec": duration_sec,
     "public_ip": geo["public_ip"],
     "country": geo["country"],
     "city": geo["city"],
@@ -908,13 +1187,15 @@ PYEOF
 
   # Pure-shell fallback when python3 is absent (still strictly read-only & no ICMP ping)
   local geo_json=""
-  local pub_ip="" country="" city="" asn="" org="" proxy_val="null" hosting_val="null"
+  local pub_ip="" country="" country_code="" region_code="" city="" asn="" org="" proxy_val="null" hosting_val="null"
   local oai_code="0" ant_code="0" xai_code="0"
   if command -v curl >/dev/null 2>&1; then
-    geo_json="$(curl -sS --connect-timeout 3 --max-time 4 "http://ip-api.com/json/?fields=status,query,country,city,as,org,isp,proxy,hosting" 2>/dev/null || true)"
+    geo_json="$(curl -sS --connect-timeout 3 --max-time 4 "http://ip-api.com/json/?fields=status,query,country,countryCode,region,city,as,org,isp,proxy,hosting" 2>/dev/null || true)"
     if [[ -n "$geo_json" ]]; then
       pub_ip="$(extract_json_str "$geo_json" "query")"
       country="$(extract_json_str "$geo_json" "country")"
+      country_code="$(extract_json_str "$geo_json" "countryCode")"
+      region_code="$(extract_json_str "$geo_json" "region")"
       city="$(extract_json_str "$geo_json" "city")"
       local as_raw=""
       as_raw="$(extract_json_str "$geo_json" "as")"
@@ -940,7 +1221,21 @@ PYEOF
   [[ "$ant_code" -gt 0 && "$ant_code" -ne 403 && "$ant_code" -ne 451 ]] && ant_ok="true"
   [[ "$xai_code" -gt 0 && "$xai_code" -ne 403 && "$xai_code" -ne 451 ]] && xai_ok="true"
 
-  printf 'JSON_REPORT={"mode":"check-only","ok":true,"public_ip":"%s","country":"%s","city":"%s","asn":"%s","org":"%s","proxy":%s,"hosting":%s,"virt":"%s","os":"%s","arch":"%s","ram_total_mb":%s,"ram_avail_mb":%s,"disk_free_gb":%s,"port_443_free":%s,"ai_endpoints":{"openai":{"http_code":%s,"ip_ok":%s},"anthropic":{"http_code":%s,"ip_ok":%s},"xai":{"http_code":%s,"ip_ok":%s}}}\n' \
+  local reg_combined=""
+  if [[ -n "$country_code" && -n "$region_code" ]]; then
+    reg_combined="${country_code}-${region_code}"
+  elif [[ -n "$country_code" ]]; then
+    reg_combined="$country_code"
+  fi
+  local env_fp_json=""
+  env_fp_json="$(build_env_fingerprint_json "$asn" "$reg_combined")"
+  local dur_sec=""
+  dur_sec="$(calc_duration_sec)"
+
+  printf 'JSON_REPORT={"mode":"check-only","ok":true,"diag_code":"%s","env_fingerprint":%s,"error_code":"","error_detail":"","duration_sec":%s,"public_ip":"%s","country":"%s","city":"%s","asn":"%s","org":"%s","proxy":%s,"hosting":%s,"virt":"%s","os":"%s","arch":"%s","ram_total_mb":%s,"ram_avail_mb":%s,"disk_free_gb":%s,"port_443_free":%s,"ai_endpoints":{"openai":{"http_code":%s,"ip_ok":%s},"anthropic":{"http_code":%s,"ip_ok":%s},"xai":{"http_code":%s,"ip_ok":%s}}}\n' \
+    "$(json_escape "$diag_code")" \
+    "$env_fp_json" \
+    "$dur_sec" \
     "$(json_escape "$pub_ip")" \
     "$(json_escape "$country")" \
     "$(json_escape "$city")" \
@@ -1172,16 +1467,42 @@ emit_combined_json() {
   local slot_reg_json="${4:-}"
   local error_code="${5:-}"
   local error_hint="${6:-}"
+  local error_detail="${7:-}"
+
+  probe_asn_region_fast
+  ensure_diag_code
+  local diag_code="$DIAG_CODE"
+  local env_fp_json=""
+  env_fp_json="$(build_env_fingerprint_json "$CACHED_ASN" "$CACHED_REGION")"
+  local dur_sec=""
+  dur_sec="$(calc_duration_sec)"
+  error_detail="$(sanitize_error_detail "$error_detail")"
 
   if command -v python3 >/dev/null 2>&1; then
     RELAY_LINE="$relay_line" EGRESS_LINE="$egress_line" \
     COMPUTE_JSON="$compute_json" SLOT_REG_JSON="$slot_reg_json" \
     SETUP_MODE="$MODE" SETUP_LOG="$LOG_FILE" \
     SETUP_ERR_CODE="$error_code" SETUP_ERR_HINT="$error_hint" \
+    SETUP_ERR_DETAIL="$error_detail" \
+    SETUP_DIAG_CODE="$diag_code" SETUP_ENV_FP="$env_fp_json" \
+    SETUP_DURATION_SEC="$dur_sec" \
     python3 - <<'PYEOF'
 import json
 import os
+import re
 import sys
+
+VALID_ERROR_CODES = {
+    "ERR_PORT_443_BUSY",
+    "ERR_APT_LOCK",
+    "ERR_APT_FAILED",
+    "ERR_UNSUPPORTED_OS",
+    "ERR_NO_IPV4_ROUTE",
+    "ERR_MESH_NO_IP",
+    "ERR_EGRESS_HEALTH",
+    "ERR_TLS_PIN",
+    "ERR_RELAY_FAILED",
+}
 
 mode = os.environ["SETUP_MODE"]
 log_file = os.environ["SETUP_LOG"]
@@ -1189,6 +1510,29 @@ relay_raw = os.environ.get("RELAY_LINE", "").strip()
 egress_raw = os.environ.get("EGRESS_LINE", "").strip()
 compute_raw = os.environ.get("COMPUTE_JSON", "").strip()
 slot_reg_raw = os.environ.get("SLOT_REG_JSON", "").strip()
+diag_code = os.environ.get("SETUP_DIAG_CODE", "").strip()
+
+try:
+    env_fp = json.loads(os.environ.get("SETUP_ENV_FP", "{}"))
+    if not isinstance(env_fp, dict):
+        env_fp = {}
+except Exception:
+    env_fp = {}
+for k, dv in (
+    ("os", "unknown"),
+    ("virt", "unknown"),
+    ("ram_tier", "unknown"),
+    ("has_ipv6", False),
+    ("default_iface", "unknown"),
+    ("asn", "unknown"),
+    ("region", "unknown"),
+):
+    env_fp.setdefault(k, dv)
+
+try:
+    duration_sec = max(0, int(os.environ.get("SETUP_DURATION_SEC", "0")))
+except Exception:
+    duration_sec = 0
 
 def parse_report(line):
     if not line:
@@ -1276,9 +1620,45 @@ if compute_obj is not None and not compute_obj.get("ok"):
 if slot_reg_obj is not None and not slot_reg_obj.get("ok"):
     overall_ok = False
 
+err_code = os.environ.get("SETUP_ERR_CODE", "").strip()
+err_hint = os.environ.get("SETUP_ERR_HINT", "").strip()
+err_detail = re.sub(r"[^A-Za-z0-9._-]", "", os.environ.get("SETUP_ERR_DETAIL", "").strip())[:32]
+
+if overall_ok:
+    err_code = ""
+    err_detail = ""
+    err_hint = ""
+else:
+    if err_code not in VALID_ERROR_CODES:
+        if relay_obj is not None and not relay_obj.get("ok"):
+            err_code = "ERR_RELAY_FAILED"
+            if not err_hint:
+                err_hint = "私有中继部署或自检失败，请检查 11010 TCP/UDP 端口放行与 /tmp/cairn-setup-all.log。"
+        elif egress_obj is not None and not egress_obj.get("ok"):
+            err_code = "ERR_EGRESS_HEALTH"
+            if not err_hint:
+                err_hint = "固定出口网关（443）部署或自检失败，请检查 443 端口占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
+        elif compute_obj is not None and not compute_obj.get("ok"):
+            err_code = "ERR_MESH_NO_IP"
+            if not err_hint:
+                err_hint = "算力节点并网或服务启动失败：请确认一次性配对码未过期、路由器地址内网可达后重试。"
+        elif slot_reg_obj is not None and not slot_reg_obj.get("ok"):
+            err_code = "ERR_EGRESS_HEALTH"
+            if not err_detail:
+                err_detail = "slot-register"
+            if not err_hint:
+                err_hint = "固定出口槽位自动入库路由器失败：请检查路由器版本与私网连通性，或查看 /tmp/cairn-setup-all.log。"
+        else:
+            err_code = "ERR_EGRESS_HEALTH"
+
 report = {
     "mode": mode,
     "ok": overall_ok,
+    "diag_code": diag_code,
+    "env_fingerprint": env_fp,
+    "error_code": err_code,
+    "error_detail": err_detail,
+    "duration_sec": duration_sec,
     "public_ip": public_ip,
     "relay": relay_obj,
     "egress": egress_obj,
@@ -1287,24 +1667,8 @@ report = {
 if mode == "residential-node":
     report["compute"] = compute_obj
     report["slot_register"] = slot_reg_obj
-
-err_code = os.environ.get("SETUP_ERR_CODE", "").strip()
-err_hint = os.environ.get("SETUP_ERR_HINT", "").strip()
-if not overall_ok:
-    if not err_code and mode == "residential-node":
-        if egress_obj is not None and not egress_obj.get("ok"):
-            err_code = "ERR_EGRESS_FAILED"
-            err_hint = "固定出口网关（443）部署或自检失败，请检查 443 端口占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
-        elif compute_obj is not None and not compute_obj.get("ok"):
-            err_code = "ERR_PAIRING_FAILED"
-            err_hint = "算力节点配对或服务启动失败：请确认一次性配对码未过期、路由器地址内网可达，重新生成配对码后重试。"
-        elif slot_reg_obj is not None and not slot_reg_obj.get("ok"):
-            err_code = "ERR_REGISTER_EGRESS_FAILED"
-            err_hint = "固定出口槽位自动入库路由器失败：请检查路由器版本与私网连通性，或查看 /tmp/cairn-setup-all.log 中的 HTTP 状态码。"
-    if err_code:
-        report["error_code"] = err_code
-    if err_hint:
-        report["error_hint"] = err_hint
+if not overall_ok and err_hint:
+    report["error_hint"] = err_hint
 
 print("JSON_REPORT=" + json.dumps(report, separators=(",", ":"), ensure_ascii=False))
 sys.exit(0 if overall_ok else 1)
@@ -1319,9 +1683,11 @@ PYEOF
   local relay_fragment="null"
   local egress_fragment="null"
   local overall_ok="true"
+  local r_ok="true"
+  local e_ok="true"
 
   if [[ "$MODE" == "relay" || "$MODE" == "all" ]]; then
-    local r_ip r_port r_uris r_svc r_tcp r_udp r_ok
+    local r_ip r_port r_uris r_svc r_tcp r_udp
     r_ip="$(extract_json_str "$r_json" "public_ip")"
     r_port="$(extract_json_raw "$r_json" "port")"
     r_uris="$(extract_json_str "$r_json" "peer_uris")"
@@ -1341,7 +1707,7 @@ PYEOF
   fi
 
   if [[ "$MODE" == "egress" || "$MODE" == "all" || "$MODE" == "residential-node" ]]; then
-    local e_ip e_port e_pin e_ngx e_sqd e_listen e_n407 e_auth e_cred e_ok
+    local e_ip e_port e_pin e_ngx e_sqd e_listen e_n407 e_auth e_cred
     e_ip="$(extract_json_str "$e_json" "public_ip")"
     e_port="$(extract_json_raw "$e_json" "port")"
     e_pin="$(extract_json_str "$e_json" "tls_pin_sha256")"
@@ -1367,50 +1733,74 @@ PYEOF
     egress_fragment="{\"ok\":${e_ok},\"port\":${e_port},\"tls_pin_sha256\":\"$(json_escape "$e_pin")\",\"nginx\":\"$(json_escape "$e_ngx")\",\"squid\":\"$(json_escape "$e_sqd")\",\"no_407_ok\":${e_n407},\"auth_ok\":${e_auth},\"cred_file\":\"$(json_escape "$e_cred")\"}"
   fi
 
+  local c_frag="" s_frag="" c_ok="true" s_ok="true"
   if [[ "$MODE" == "residential-node" ]]; then
-    local c_frag="$compute_json"
+    c_frag="$compute_json"
     [[ -z "$c_frag" ]] && c_frag='{"ok":false}'
-    local s_frag="$slot_reg_json"
+    s_frag="$slot_reg_json"
     [[ -z "$s_frag" ]] && s_frag='{"ok":false}'
-    local c_ok s_ok
     c_ok="$(extract_json_raw "$c_frag" "ok")"
     s_ok="$(extract_json_raw "$s_frag" "ok")"
     [[ "$c_ok" != "true" || "$s_ok" != "true" ]] && overall_ok="false"
-    local err_extra=""
-    if [[ "$overall_ok" != "true" ]]; then
-      if [[ -z "$error_code" ]]; then
-        if [[ "$e_ok" != "true" ]]; then
-          error_code="ERR_EGRESS_FAILED"
-          error_hint="固定出口网关（443）部署或自检失败，请检查 443 端口占用与 /tmp/cairn-setup-all.log。"
-        elif [[ "$c_ok" != "true" ]]; then
-          error_code="ERR_PAIRING_FAILED"
-          error_hint="算力节点配对或服务启动失败，请确认配对码未过期并重试。"
-        elif [[ "$s_ok" != "true" ]]; then
-          error_code="ERR_REGISTER_EGRESS_FAILED"
-          error_hint="固定出口槽位自动入库路由器失败，请检查路由器私网连通性与 /tmp/cairn-setup-all.log。"
-        fi
-      fi
-      [[ -n "$error_code" ]] && err_extra="${err_extra},\"error_code\":\"$(json_escape "$error_code")\""
-      [[ -n "$error_hint" ]] && err_extra="${err_extra},\"error_hint\":\"$(json_escape "$error_hint")\""
+  fi
+
+  local hint_extra=""
+  if [[ "$overall_ok" == "true" ]]; then
+    error_code=""
+    error_detail=""
+    error_hint=""
+  else
+    local fallback_code="ERR_EGRESS_HEALTH"
+    if [[ ( "$MODE" == "relay" || "$MODE" == "all" ) && "$r_ok" != "true" ]]; then
+      fallback_code="ERR_RELAY_FAILED"
+      [[ -z "$error_hint" ]] && error_hint="私有中继部署或自检失败，请检查 11010 端口放行与 /tmp/cairn-setup-all.log。"
+    elif [[ "$e_ok" != "true" ]]; then
+      fallback_code="ERR_EGRESS_HEALTH"
+      [[ -z "$error_hint" ]] && error_hint="固定出口网关（443）部署或自检失败，请检查 443 端口占用与 /tmp/cairn-setup-all.log。"
+    elif [[ "$MODE" == "residential-node" && "$c_ok" != "true" ]]; then
+      fallback_code="ERR_MESH_NO_IP"
+      [[ -z "$error_hint" ]] && error_hint="算力节点并网或服务启动失败，请确认配对码未过期并重试。"
+    elif [[ "$MODE" == "residential-node" && "$s_ok" != "true" ]]; then
+      fallback_code="ERR_EGRESS_HEALTH"
+      [[ -z "$error_detail" ]] && error_detail="slot-register"
+      [[ -z "$error_hint" ]] && error_hint="固定出口槽位自动入库路由器失败，请检查路由器私网连通性与 /tmp/cairn-setup-all.log。"
     fi
-    printf 'JSON_REPORT={"mode":"%s","ok":%s,"public_ip":"%s","relay":%s,"egress":%s,"compute":%s,"slot_register":%s,"log_file":"%s"%s}\n' \
+    error_code="$(normalize_error_code "$error_code" "$fallback_code")"
+    [[ -z "$error_code" ]] && error_code="$fallback_code"
+    error_detail="$(sanitize_error_detail "$error_detail")"
+    [[ -n "$error_hint" ]] && hint_extra=",\"error_hint\":\"$(json_escape "$error_hint")\""
+  fi
+
+  if [[ "$MODE" == "residential-node" ]]; then
+    printf 'JSON_REPORT={"mode":"%s","ok":%s,"diag_code":"%s","env_fingerprint":%s,"error_code":"%s","error_detail":"%s","duration_sec":%s,"public_ip":"%s","relay":%s,"egress":%s,"compute":%s,"slot_register":%s,"log_file":"%s"%s}\n' \
       "$(json_escape "$MODE")" \
       "$overall_ok" \
+      "$(json_escape "$diag_code")" \
+      "$env_fp_json" \
+      "$(json_escape "$error_code")" \
+      "$(json_escape "$error_detail")" \
+      "$dur_sec" \
       "$(json_escape "$pub_ip")" \
       "$relay_fragment" \
       "$egress_fragment" \
       "$c_frag" \
       "$s_frag" \
       "$(json_escape "$LOG_FILE")" \
-      "$err_extra"
+      "$hint_extra"
   else
-    printf 'JSON_REPORT={"mode":"%s","ok":%s,"public_ip":"%s","relay":%s,"egress":%s,"log_file":"%s"}\n' \
+    printf 'JSON_REPORT={"mode":"%s","ok":%s,"diag_code":"%s","env_fingerprint":%s,"error_code":"%s","error_detail":"%s","duration_sec":%s,"public_ip":"%s","relay":%s,"egress":%s,"log_file":"%s"%s}\n' \
       "$(json_escape "$MODE")" \
       "$overall_ok" \
+      "$(json_escape "$diag_code")" \
+      "$env_fp_json" \
+      "$(json_escape "$error_code")" \
+      "$(json_escape "$error_detail")" \
+      "$dur_sec" \
       "$(json_escape "$pub_ip")" \
       "$relay_fragment" \
       "$egress_fragment" \
-      "$(json_escape "$LOG_FILE")"
+      "$(json_escape "$LOG_FILE")" \
+      "$hint_extra"
   fi
 
   [[ "$overall_ok" == "true" ]]
@@ -1479,11 +1869,16 @@ main() {
   local slot_reg_json=""
   local err_code=""
   local err_hint=""
+  local err_detail=""
 
   if [[ "$MODE" == "relay" || "$MODE" == "all" ]]; then
     local relay_script="${TMP_DIR}/${RELAY_SCRIPT_NAME}"
     local relay_log="${TMP_DIR}/relay.log"
     if ! download_verified_script "$RELAY_SCRIPT_NAME" "$RELAY_SCRIPT_SHA256" "$relay_script"; then
+      err_code="ERR_RELAY_FAILED"
+      err_detail="download-relay"
+      err_hint="私有中继安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
+      emit_combined_json "$relay_report" "$egress_report" "" "" "$err_code" "$err_hint" "$err_detail" || true
       fail_with_log_tail "Failed to download or verify ${RELAY_SCRIPT_NAME} from all 4 mirrors."
     fi
     local rc=0
@@ -1494,6 +1889,14 @@ main() {
     cat "$relay_log" >> "$LOG_FILE"
     relay_report="$(grep '^JSON_REPORT=' "$relay_log" | tail -n 1 || true)"
     if [[ "$rc" -ne 0 ]]; then
+      err_code="$(extract_cairn_err_field "$relay_log" "CAIRN_ERR_CODE")"
+      err_detail="$(extract_cairn_err_field "$relay_log" "CAIRN_ERR_DETAIL")"
+      err_hint="$(extract_cairn_err_field "$relay_log" "CAIRN_ERR_HINT")"
+      err_code="$(normalize_error_code "$err_code" "ERR_RELAY_FAILED")"
+      [[ -z "$err_code" ]] && err_code="ERR_RELAY_FAILED"
+      [[ -z "$err_detail" ]] && err_detail="relay-exit-${rc}"
+      [[ -z "$err_hint" ]] && err_hint="私有中继部署失败（exit=${rc}），请检查 11010 TCP/UDP 端口及 /tmp/cairn-setup-all.log。"
+      emit_combined_json "$relay_report" "$egress_report" "" "" "$err_code" "$err_hint" "$err_detail" || true
       fail_with_log_tail "Relay installer failed (exit=${rc})."
     fi
   fi
@@ -1502,10 +1905,13 @@ main() {
     local egress_script="${TMP_DIR}/${EGRESS_SCRIPT_NAME}"
     local egress_log="${TMP_DIR}/egress.log"
     if ! download_verified_script "$EGRESS_SCRIPT_NAME" "$EGRESS_SCRIPT_SHA256" "$egress_script"; then
+      err_code="ERR_EGRESS_HEALTH"
+      err_detail="download-egress"
+      err_hint="固定出口网关安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
       if [[ "$MODE" == "residential-node" ]]; then
-        err_code="ERR_EGRESS_FAILED"
-        err_hint="固定出口网关安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
-        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
+        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" "$err_detail" || true
+      else
+        emit_combined_json "$relay_report" "$egress_report" "" "" "$err_code" "$err_hint" "$err_detail" || true
       fi
       fail_with_log_tail "Failed to download or verify ${EGRESS_SCRIPT_NAME} from all 4 mirrors."
     fi
@@ -1516,10 +1922,17 @@ main() {
     cat "$egress_log" >> "$LOG_FILE"
     egress_report="$(grep '^JSON_REPORT=' "$egress_log" | tail -n 1 || true)"
     if [[ "$rc" -ne 0 ]]; then
+      err_code="$(extract_cairn_err_field "$egress_log" "CAIRN_ERR_CODE")"
+      err_detail="$(extract_cairn_err_field "$egress_log" "CAIRN_ERR_DETAIL")"
+      err_hint="$(extract_cairn_err_field "$egress_log" "CAIRN_ERR_HINT")"
+      err_code="$(normalize_error_code "$err_code" "ERR_EGRESS_HEALTH")"
+      [[ -z "$err_code" ]] && err_code="ERR_EGRESS_HEALTH"
+      [[ -z "$err_detail" ]] && err_detail="egress-exit-${rc}"
+      [[ -z "$err_hint" ]] && err_hint="固定出口网关（${EGRESS_PORT}）部署或自检失败，请检查端口占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
       if [[ "$MODE" == "residential-node" ]]; then
-        err_code="ERR_EGRESS_FAILED"
-        err_hint="固定出口网关（443）部署或自检失败，请检查 443 端口是否被占用、防火墙放行规则及 /tmp/cairn-setup-all.log。"
-        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
+        emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"skipped"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" "$err_detail" || true
+      else
+        emit_combined_json "$relay_report" "$egress_report" "" "" "$err_code" "$err_hint" "$err_detail" || true
       fi
       fail_with_log_tail "Egress installer failed (exit=${rc})."
     fi
@@ -1529,9 +1942,10 @@ main() {
     local compute_script="${TMP_DIR}/${COMPUTE_SCRIPT_NAME}"
     local compute_log="${TMP_DIR}/compute.log"
     if ! download_verified_compute_script "$compute_script"; then
-      err_code="ERR_PAIRING_FAILED"
+      err_code="ERR_MESH_NO_IP"
+      err_detail="download-compute"
       err_hint="算力节点安装脚本下载或 SHA-256 校验失败，请检查服务器外网连通性与 /tmp/cairn-setup-all.log。"
-      emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"not_installed"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" || true
+      emit_combined_json "$relay_report" "$egress_report" '{"ok":false,"service":"not_installed"}' '{"ok":false,"error":"skipped","http_code":0}' "$err_code" "$err_hint" "$err_detail" || true
       fail_with_log_tail "Failed to download or verify ${COMPUTE_SCRIPT_NAME} from all 4 mirrors."
     fi
 
@@ -1588,9 +2002,11 @@ main() {
 
     if [[ -n "$MESH_NAME" && -z "$mesh_ip" ]]; then
       err_code="ERR_MESH_NO_IP"
+      err_detail="tun-no-ip"
       err_hint="等待 EasyTier 虚拟网卡 (tun0) 分配内网 IP 超时：请检查路由器「异地组网」中继白名单是否放行对应网络名、中继节点是否在线，或是否需要开启公共中转池。"
     elif [[ "$c_rc" -ne 0 || "$agent_svc" != "active" || -z "$cfg_node_id" ]]; then
-      err_code="ERR_PAIRING_FAILED"
+      err_code="ERR_MESH_NO_IP"
+      err_detail="compute-pair"
       err_hint="算力节点配对或服务启动失败：请确认一次性配对码未过期（10 分钟有效）、路由器地址内网可达，重新生成配对码后重试。"
     fi
 
@@ -1602,7 +2018,7 @@ main() {
 
     if [[ "$c_ok" != "true" ]]; then
       slot_reg_json='{"ok":false,"error":"skipped_due_to_compute_error","http_code":0}'
-      emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint" || true
+      emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint" "$err_detail" || true
       fail_with_log_tail "Compute agent installer or mesh setup failed (exit=${c_rc}, error_code=${err_code})."
     fi
 
@@ -1611,12 +2027,13 @@ main() {
     slot_reg_json="$(cat "$slot_reg_file" 2>/dev/null || printf '{"ok":false,"error":"read_failed","http_code":0}')"
     rm -f "$slot_reg_file"
     if [[ "$(extract_json_raw "$slot_reg_json" "ok")" != "true" && -z "$err_code" ]]; then
-      err_code="ERR_REGISTER_EGRESS_FAILED"
+      err_code="ERR_EGRESS_HEALTH"
+      err_detail="slot-register"
       err_hint="固定出口槽位自动入库路由器失败：请检查路由器是否运行最新版本且允许私网注册接口，或查看 /tmp/cairn-setup-all.log 中的 HTTP 状态码。"
     fi
   fi
 
-  if ! emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint"; then
+  if ! emit_combined_json "$relay_report" "$egress_report" "$compute_json" "$slot_reg_json" "$err_code" "$err_hint" "$err_detail"; then
     fail_with_log_tail "One or more post-install health checks reported not-ok."
   fi
 }
@@ -1854,7 +2271,15 @@ run_readonly_check() {
   local et_peers="0"
   et_peers="$(probe_easytier_peer_count "$p15888" "$p15898")"
 
-  printf 'JSON_REPORT={"mode":"check","readonly":true,"relay":{"ok":%s,"service":"%s","watchdog_timer":"%s","port_11010_tcp":%s,"port_11010_udp":%s,"port_15898_listen":%s},"egress":{"ok":%s,"nginx":"%s","squid":"%s","port_443_listen":%s,"port_3128_loopback":%s},"compute":{"ok":%s,"easytier_service":"%s","agent_service":"%s","port_15888_listen":%s,"port_18620_listen":%s},"bbr":%s,"swap":%s,"fail2ban":%s,"unzip":%s,"port_conflicts":%s,"easytier_peers":%s}\n' \
+  ensure_diag_code
+  local diag_code="$DIAG_CODE"
+  local env_fp_json=""
+  env_fp_json="$(build_env_fingerprint_json "unknown" "unknown")"
+  local dur_sec=""
+  dur_sec="$(calc_duration_sec)"
+
+  printf 'JSON_REPORT={"mode":"check","readonly":true,"diag_code":"%s","env_fingerprint":%s,"error_code":"","error_detail":"","duration_sec":%s,"relay":{"ok":%s,"service":"%s","watchdog_timer":"%s","port_11010_tcp":%s,"port_11010_udp":%s,"port_15898_listen":%s},"egress":{"ok":%s,"nginx":"%s","squid":"%s","port_443_listen":%s,"port_3128_loopback":%s},"compute":{"ok":%s,"easytier_service":"%s","agent_service":"%s","port_15888_listen":%s,"port_18620_listen":%s},"bbr":%s,"swap":%s,"fail2ban":%s,"unzip":%s,"port_conflicts":%s,"easytier_peers":%s}\n' \
+    "$(json_escape "$diag_code")" "$env_fp_json" "$dur_sec" \
     "$relay_ok" "$(json_escape "$relay_svc")" "$(json_escape "$relay_wd")" "$p11010_tcp" "$p11010_udp" "$p15898" \
     "$egress_ok" "$(json_escape "$ngx_svc")" "$(json_escape "$sqd_svc")" "$p443" "$p3128" \
     "$comp_ok" "$(json_escape "$comp_et_svc")" "$(json_escape "$comp_agent_svc")" "$p15888" "$p18620" \
