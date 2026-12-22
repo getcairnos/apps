@@ -1,22 +1,32 @@
 ---
 name: cairn-relay-ops
-description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provisioning, firewalling, deploying, and verifying a CairnOS EasyTier private relay server (Alibaba Cloud, Tencent Cloud, Huawei Cloud, or any global Linux VPS) using the unified setup-cairn-relay.sh script, with strict payment/compliance redlines, zero-disturb autonomy policy (pause only on 3 high-risk redlines), 3-tier execution fast lanes (CloudShell / SSH / Console UI), and P2P ratio verification.
+description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provisioning, firewalling, deploying, and verifying CairnOS EasyTier private relay servers, fixed egress VPS gateways, and EasyTier encrypted exit tunnel gradual upgrades (Alibaba Cloud, Tencent Cloud, Huawei Cloud, or any global Linux VPS) using setup.sh / setup-cairn-relay.sh, with dual-path selection (--mode tunnel vs --mode egress), safe --retire-legacy-443, strict payment/compliance redlines, zero-disturb autonomy policy, 3-tier execution fast lanes, and MCP closed-loop verification.
 ---
 
-# CairnOS EasyTier 私有中继端到端运维与部署 Skill（跨 AI 工具 · 多云通用版）
+# CairnOS 私有中继、出口 VPS 与 EasyTier 隧道闭环运维 Skill（跨 AI 工具 · 多云通用版）
 
-本 Skill 适用于任意具备浏览器自动化或终端执行能力的 AI 编程/办公助手（包括但不限于 Antigravity、Claude Code、WorkBuddy、Cursor、OpenClaw、Codex 等）。按本 SOP 顺序执行：**Phase 0 浏览器接管与登录引导 → Phase 0.5 小白极简开场问询 → Phase 1 云主机选型与规格填报（支付前强制停步）→ 三档提速通道执行（防火墙 + Phase 2 极短一行命令标准化部署）→ Phase 3 成蹊 CairnOS 路由器接入与双端验收**。
+本 Skill 适用于任意具备浏览器自动化或终端执行能力的 AI 编程/办公助手（包括但不限于 Antigravity、Claude Code、WorkBuddy、Cursor、OpenClaw、Codex 等），完整覆盖 **私有中继服部署** 与 **出口 VPS 部署 / EasyTier 隧道灰度升级** 两大场景。按本 SOP 顺序执行：**Phase 0 浏览器接管与登录引导 → Phase 0.5 小白极简开场问询 → Phase 1 云主机选型与规格填报（支付前强制停步）→ 三档提速通道执行（防火墙 + Phase 2 极短一行命令标准化部署）→ Phase 3 成蹊 CairnOS 路由器 MCP 接入与双端验收 → Phase 4 出口 VPS 双路径部署与 EasyTier 隧道灰度升级闭环**。
 
 > **双源地址（GitHub 主源 + 腾讯云 COS 国内自有备选源，第一个打不开自动访问第二个）**：
 > - **Skill 文档**：
 >   1. GitHub：`https://github.com/getcairnos/apps/blob/main/skills/cairn-relay-ops/SKILL.md`
 >   2. 腾讯云 COS 国内备选：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/SKILL.md`
-> - **一键部署脚本**：
+> - **统一总控脚本（支持 `relay` / `egress` / `tunnel` / `all` / `residential-node` / `check`）**：
+>   1. GitHub Raw：`https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh`
+>   2. 腾讯云 COS 国内备选：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh`
+> - **独立中继一键部署脚本**：
 >   1. GitHub Raw：`https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup-cairn-relay.sh`
 >   2. 腾讯云 COS 国内备选：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/cairn-relay-ops/setup-cairn-relay.sh`
 > - **脚本 SHA-256 指纹校验（免重复通读 937 行源码）**：
 >   - `setup-cairn-relay.sh` 官方校验值：`55ad3d03ea8c964020f953a50d158b264d21d52cf2c546d99f0f78412d18f338`
 >   - AI 下载后可一行校验 `sha256sum /tmp/s.sh`，指纹一致即可直接放行执行，无需耗时重审全文。
+
+---
+
+## 前置检查：路由器 MCP 通道自检与一键接入（MCP 第一 → 严禁点路由器网页）
+
+- **铁律（MCP 第一 → API 第二 → 严禁点路由器网页）**：操作成蹊 CairnOS 路由器（读取组网名称、回填 EasyTier 私有中继地址、关闭公共中转池、查看运行诊断与节点验活）时，**一律优先直接调用已挂载的 MCP 工具**，严禁打开浏览器用图像识别或模拟点击去操作路由器管理后台网页（仅在最终向用户展示结果时可附带白盒回执中的管理页跳页链接）。
+- **未挂载 MCP 时的一键接入（10 秒）**：先检测当前会话是否已挂载 `cairn` / `airouter-*` MCP 工具；若尚未挂载，引导用户在路由器 **「AI 管家 → 外部 AI 接入」** 下载并运行一次 WorkBuddy 自动连接器（自动写入 `~/.workbuddy/mcp.json` 与热技能），重启会话后即可全自动直调 MCP。
 
 ---
 
@@ -59,7 +69,7 @@ description: Agent-agnostic, multi-cloud end-to-end SOP for selecting, provision
 
 1. **用哪家云厂商？**（阿里云 / 腾讯云 / 华为云 / 已有 Linux 服务器，直接发官网网址或名称即可）
 2. **服务器买好了吗？你在哪个城市？**（已买好则直接跳过选型进入自动部署；未买则实时读取下单页当前可选地域，**严禁硬编码静态地域表**，自动选离用户最近的一项，仅在最终付款页用 1 句短话向用户一次性确认）
-3. **路由器组网网络名是什么？**（可以直接给成蹊 CairnOS 路由器管理地址如 `http://cairn.lan` 或局域网 IP 由 AI 打开后台 → **「异地组网」** 自动读取，或让用户在该页面复制网络名）
+3. **路由器组网网络名是什么？**（优先由 AI 通过已挂载的 MCP 工具 `get_plugin_diagnostics(plugin_id="native-remote-lan")` 或 `manage_remote_lan(action="get_relay_status")` 自动读取，或由用户自行在路由器后台 **「异地组网」** 页面复制网络名）
 
 ### 万能 4 行开场提示词模板（客户可直接复制发给任意 AI 工具）
 
@@ -380,26 +390,64 @@ udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
 
 ---
 
-## Phase 3：成蹊 CairnOS 路由器接入与双端验收
+## Phase 3：成蹊 CairnOS 路由器接入与双端验收（MCP 确定性闭环 · 严禁点路由器网页）
 
-1. **路由器后台配置（零打扰自动完成，绝不触碰核心上网设置）**：
-   - 自动打开成蹊 CairnOS 管理后台 → **「异地组网」**（EasyTier；若首次打开需输入管理员密码则按红线 3 请用户授权一次，已登录则全程静默操作）。
-   - **自动关闭公共中转池及公共中继自动热更**（避免流量回退到拥堵的公共中转）。
-   - 若为新建组网或需配置私有密钥，**自动生成高强度随机组网密钥并填入**（严禁为起密码打断用户）。
-   - 在自定义中继节点（Peers）中自动填入 Phase 2 输出的 `peer_uris`（`YOUR_SERVER_IP` 为 `JSON_REPORT` 返回的实际公网 IP）：
-     ```text
-     udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010
-     ```
-   - 如遇跨运营商网络分片丢包，可将虚拟网卡 MTU 调至 **1380–1420**（避免默认 1500 分片）。
-   - 自动保存并应用配置、刷新页面确认持久化生效（**红线核对**：全程仅改「异地组网」配置，**绝不触碰** LAN / WAN / DHCP / Wi-Fi / 主 DNS 或清空防火墙规则，无断网风险，无需中途暂停确认）。
+1. **路由器侧配置（确定性 MCP 闭环，绝不打开浏览器模拟点击路由器网页，绝不触碰核心上网设置）**：
+   - **快捷方式（推荐 1 步）**：直接调用 `manage_remote_lan(action="configure_relay", peer_uri="udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010", auto_public_relay=false, network_secret="YOUR_GENERATED_OR_EXISTING_SECRET", mtu=1380, auto_restart=true)`（内部自动委托 `native-remote-lan` 写入并热重启，凭据单向写入不回显，自动保留变更前快照与白盒回执）。
+   - **标准插件 3 步闭环（等价）**：
+     1. 调用 `get_plugin_config_schema(plugin_id="native-remote-lan")` 核对字段契约与当前脱敏配置；
+     2. 调用 `configure_plugin(plugin_id="native-remote-lan", config={"peer_uri": "udp://YOUR_SERVER_IP:11010,tcp://YOUR_SERVER_IP:11010", "auto_public_relay": false, "network_secret": "YOUR_SECRET", "mtu": 1380}, auto_restart=true)`（若为新建组网或需配置私有密钥，自动生成高强度随机密钥填入，严禁为起密码打断用户；跨运营商分片丢包可将 MTU 设为 `1380–1420`）；
+     3. 调用 `get_plugin_diagnostics(plugin_id="native-remote-lan")` 或 `manage_remote_lan(action="get_relay_status")` 核验配置与运行状态（**红线核对**：全程仅改「异地组网」插件配置，**绝不触碰** LAN / WAN / DHCP / Wi-Fi / 主 DNS 或清空防火墙规则，无断网风险，无需中途暂停确认）。
 2. **只读健康巡检与「直连比例 + 延迟 / 丢包」自动验收（绝不只是“能连上就行”）**：
-   - 自动在路由器或客户端执行只读巡检（如 `easytier-cli peer` 或组网状态接口），重点核查：
+   - 直接调用 `run_plugin_action(plugin_id="native-remote-lan", action_id="scan_peers")` 与 `get_plugin_diagnostics(plugin_id="native-remote-lan")`（或服务器侧 `easytier-cli peer`），重点核查：
      - **`cost` 字段**：确认 `p2p`（直连）与 `relay`（中继）的分布比例，统计实际直连比例；
      - **`lat_ms` 与 `loss_rate`**：国内同区中继延迟通常 10–40 ms、丢包率 0%，无频繁断连重连。
-   - 全部绿灯后输出最终完工汇总。
+   - 全部绿灯后输出最终完工汇总（可附带白盒回执中的跳页链接与 `snapshot_id` 便于用户随时查看或撤回）。
 3. **成蹊电脑助手双端自动同步与公网实测（不阻塞交付）**：
    - 确认已配对的成蹊电脑助手自动同步新中继地址并切换生效。
    - 完工汇报中提示用户可按需用手机 4G / 5G 热点断开办公 Wi-Fi，实测远程桌面（RDP / VNC / RustDesk / Parsec）及内网设备访问流畅度。
 4. **进阶网络与远程视频剪辑最佳实践**：
    - **异地双路由单边公网 IPv6 直连**：两台异地路由器只要**任意一端具备公网 IPv6**，即可大幅提升 EasyTier `cost=p2p` 直连成功率，绕开中继带宽瓶颈，私有中继仅作兜底与信令协调。
    - **Mac 无头远程视频剪辑最佳实践**：Mac 主机（如 Mac mini / Mac Studio）在无物理显示器接入时，系统默认会降级渲染帧率与分辨率；务必插上一枚 **HDMI 虚拟显示器插头（EDID 欺骗器）**，并搭配 **Parsec** 或 **RustDesk** 经 EasyTier 组网直连 / 200M 私有中继访问，即可获得稳定 60fps 低延迟远程剪辑体验。
+
+---
+
+## Phase 4：出口 VPS 双路径部署与 EasyTier 隧道灰度升级闭环
+
+> **核心原则（不强迫二选一 · 固定落地 IP 绝不随意变更）**：两类真实用户网络条件必须无缝兼容；严禁为了提速随意更换最终固定落地出口 IP 或拆散关联域名分流。
+
+### 4.1 双路径选型决策表
+
+| 用户现有条件 | 推荐模式 | 核心特性与适用理由 |
+| --- | --- | --- |
+| **直连场景（无前置加速通道的新手）** | **`--mode tunnel`**（EasyTier 私有加密隧道出口） | KCP/UDP + `--enable-exit-node` + `--compression none` + 内核 BBR + 最小化防火墙放行 `11010` TCP+UDP；配合运营商匹配线路直连更稳更快 |
+| **前置中转场景（已有前置中转 / 海外加速通道的进阶用户）** | **`--mode egress`**（标准 443 HTTPS 固定出口网关） | 免 Docker 原生 Nginx TLS 443 + 回环 Squid + DER 证书固定，可直接挂载现有前置中转加速而无需额外购买中继机，同时保持最终落地 IP 100% 不变 |
+| **共存与灰度升级（已有 443 出口想平滑试跑隧道）** | 先跑 `--mode tunnel` 共存测速，达标后再按需追加 `--retire-legacy-443` | 仅当 `cairn-tunnel.service` `active` 且本地/隧道自检通过后，才安全停用 CairnOS 托管的旧 443 `nginx` / `squid`（带 `retired_legacy_443` 报告字段；绝不误杀第三方 443 服务） |
+
+### 4.2 出口 VPS 部署与同 IP 原地灰度升级 6 步标准 SOP
+
+1. **读路由器 `cairn` MCP 现有绑定（严禁点路由器网页）**：
+   - 调用 `get_network_topology_and_transit`、`list_proxies` 与 `list_devices`，记录当前目标固定出口槽位的 `slot.ID`、落地 IP、已绑定设备列表与前置中转配置。
+2. **VPS 执行 1 行 `setup.sh` 并读取脱敏 `JSON_REPORT`（凭据零明文）**：
+   - **直连隧道路径（`--mode tunnel`）**：
+     ```bash
+     curl -fsSL https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh | sudo bash -s -- --mode tunnel --network-name 'YOUR_NETWORK_NAME' --network-secret 'YOUR_NETWORK_SECRET'
+     ```
+     - 若需经指定中继互联，追加 `--peers 'udp://YOUR_RELAY_IP:11010'`；密钥自动写入 `0600` 权限 `/etc/cairn-tunnel/easytier.env`（绝不暴露在命令行、stdout 或日志）。
+   - **前置中转路径（`--mode egress`）**：
+     ```bash
+     curl -fsSL https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh | sudo bash -s -- --mode egress
+     ```
+   - 仅核对单行脱敏 `JSON_REPORT`（确认 `ok=true`、`diag_code`、`env_fingerprint`、`tunnel.ok` 或 `egress.ok`；失败时按 `error_code` / `error_hint` 排障）。
+3. **路由器 `cairn` MCP 同 IP 原地无感升级**：
+   - 通过 `cairn` MCP 原地更新同一出口槽位的传输通道（**严格保留原 `slot.ID` 与所有已绑定设备映射，严禁更换最终落地 IP，严禁拆散关联域名分流**）。
+4. **测速验活与升级前后对比**：
+   - 调用 `test_proxies` / `test_transit_node` / `verify_proxy_suitability` 核验延迟、丢包与连通性，并与升级前基线对比确认达标。
+5. **汇报 `WhiteBoxActionReceipt` 与 `snapshot_id`**：
+   - 向用户输出清晰的白盒变更回执（菜单路径、变更前后状态、跳页定位）以及变更前 `snapshot_id`（便于随时一键撤回修改）。
+6. **达标后按需安全停用旧 443（`--retire-legacy-443`）**：
+   - 仅当新 EasyTier 隧道自检与路由器实测全部达标、且用户确认无需继续保留 443 共存时，在 VPS 执行：
+     ```bash
+     curl -fsSL https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh | sudo bash -s -- --mode tunnel --network-name 'YOUR_NETWORK_NAME' --network-secret 'YOUR_NETWORK_SECRET' --retire-legacy-443
+     ```
+   - 核对 `JSON_REPORT` 中 `ok=true` 且 `retired_legacy_443=true`（若主机上 443 为非 CairnOS 托管的第三方服务，脚本会自动跳过保护并回报 `retired_legacy_443=false`）。
