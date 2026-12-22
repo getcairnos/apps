@@ -40,9 +40,11 @@
 
 ## 4. 路由器收尾与最后 1 公里
 
-- **场景 D**：出口槽位与算力节点自动亮绿；如需会员 CLI，由用户自助安装官方 CLI 后运行 `cairn-compute-agent auth claude` / `gemini` / `codex` 授权。
-- **场景 A**：有 `cairn` MCP 直接配置 `peer_uris` 并关公共中转池与热更；纯对话 AI 引导用户在「异地组网」粘贴保存验活。
-- **场景 B**：用户本人运行 `sudo cat /etc/cairn-egress/import-uri.txt` 复制导入串，经 `cairn` MCP 或「我的线路」导入测速。
+> **铁律**：路由器侧收尾严格遵循「**MCP 第一 → 白盒 API 第二 → 严禁 AI 打开浏览器操作路由器网页**」。
+
+- **场景 D（固定出口 + 算力并网一体机）**：出口槽位与算力节点自动亮绿；如需会员 CLI，由用户自助安装官方 CLI 后运行 `cairn-compute-agent auth claude` / `gemini` / `codex` 授权。
+- **场景 A（私有中继）**：直接调用 `manage_remote_lan(action="configure_relay", peer_uri="...", auto_public_relay=false, network_secret="...", auto_restart=true)` 一键回填并关闭公共中转池，再用 `manage_remote_lan(action="get_relay_status")` 与 `run_plugin_action(plugin_id="native-remote-lan", action_id="scan_peers")` 验活（无 MCP 时走路由器 API 或提供单行参数由用户自助确认，严禁 AI 代点网页）。
+- **场景 B（固定出口网关）**：由用户本人运行 `sudo cat /etc/cairn-egress/import-uri.txt` 读取导入串后，直接调用 `import_transit_node(uri="cairntransit://v1/...", auto_test=true, auto_enable=false)`（单向写入不回显密钥）→ `test_transit_node`（4 段体检）→ `set_transit_proxy_mode(enabled=true, active_node_id="...", pool_mode="failover")` 启用，并向用户汇报白盒回执与可撤回 `snapshot_id`。
 - **最后 1 公里（2 选 1）**：
   - **主力单号日常**：在成蹊电脑助手一键启动对应出口的 **原生 Chrome「AI 安全舱」**（自动联动原生时区 + 浏览器插件护盾）。
   - **多账号隔离**：复制该槽位对应的路由器局域网 `20001–29999` 1:1 专属隔离端口，填入专业指纹浏览器（如 AdsPower）。
