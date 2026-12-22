@@ -1,33 +1,49 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-22T17:04:03Z",
+  "updated_at": "2026-12-22T19:09:51Z",
   "probe_method": "easytier-no-tun-disable-p2p-http200",
   "peers": [
     "tcp://225284.xyz:11010",
+    "wss://et.xn--6kr850c.com",
+    "tcp://easytier.weiai.org.cn:11010",
     "tcp://183.230.36.171:11010",
-    "tcp://easytier.weiai.org.cn:11010"
+    "tcp://et-cn-02.kivotos.online:11010"
   ],
   "relays": [
     {
       "uri": "tcp://225284.xyz:11010",
       "region": "CN",
-      "relay_http_ms": 256,
+      "relay_http_ms": 259,
       "uptime_24h": 1,
-      "verified_at": "2026-12-22T17:04:03Z"
+      "verified_at": "2026-12-22T19:09:51Z"
     },
     {
-      "uri": "tcp://183.230.36.171:11010",
-      "region": "CN",
-      "relay_http_ms": 974,
-      "uptime_24h": 1,
-      "verified_at": "2026-12-22T17:04:03Z"
+      "uri": "wss://et.xn--6kr850c.com",
+      "region": "GLOBAL",
+      "relay_http_ms": 714,
+      "uptime_24h": 0.9958,
+      "verified_at": "2026-12-22T19:09:51Z"
     },
     {
       "uri": "tcp://easytier.weiai.org.cn:11010",
       "region": "CN",
-      "relay_http_ms": 1329,
+      "relay_http_ms": 978,
       "uptime_24h": 1,
-      "verified_at": "2026-12-22T17:04:03Z"
+      "verified_at": "2026-12-22T19:09:51Z"
+    },
+    {
+      "uri": "tcp://183.230.36.171:11010",
+      "region": "CN",
+      "relay_http_ms": 1070,
+      "uptime_24h": 1,
+      "verified_at": "2026-12-22T19:09:51Z"
+    },
+    {
+      "uri": "tcp://et-cn-02.kivotos.online:11010",
+      "region": "CN",
+      "relay_http_ms": 956,
+      "uptime_24h": 0.9979,
+      "verified_at": "2026-12-22T19:09:51Z"
     }
   ]
 }
