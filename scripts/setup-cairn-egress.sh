@@ -722,7 +722,7 @@ HEALTHEOF
 http_port 127.0.0.1:3128
 
 auth_param basic program ${BASIC_NCSA_AUTH} ${SQUID_PASSWD_FILE}
-auth_param basic children 10 startup=5 idle=2
+auth_param basic children 20 startup=5 idle=5
 auth_param basic realm Cairn Enterprise Egress Gateway
 auth_param basic credentialsttl 2 hours
 
@@ -776,11 +776,12 @@ SQUIDEOF
 # Managed by CairnOS setup-cairn-egress.sh (native dedicated TLS stream gateway)
 user ${NGINX_USER};
 worker_processes auto;
+worker_rlimit_nofile 8192;
 pid /run/nginx.pid;
 ${stream_module_line}
 
 events {
-    worker_connections 1024;
+    worker_connections 4096;
 }
 
 http {
@@ -806,7 +807,7 @@ stream {
 
     server {
         listen ${port} ssl;
-        limit_conn egress_conn_limit 24;
+        limit_conn egress_conn_limit 512;
 
         ssl_certificate     ${CERT_DIR}/server.crt;
         ssl_certificate_key ${CERT_DIR}/server.key;
