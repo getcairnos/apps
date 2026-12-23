@@ -625,6 +625,21 @@ configure_ufw_if_active() {
   fi
 }
 
+configure_squid_systemd_limits() {
+  if [[ ! -d /etc/systemd/system ]] && ! command -v systemctl >/dev/null 2>&1; then
+    return 0
+  fi
+  mkdir -p /etc/systemd/system/squid.service.d
+  cat > /etc/systemd/system/squid.service.d/limits.conf <<'LIMITSEOF'
+[Service]
+LimitNOFILE=16384
+LIMITSEOF
+  chmod 0644 /etc/systemd/system/squid.service.d/limits.conf
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+  fi
+}
+
 ensure_cred_dir_permissions() {
   mkdir -p "$CRED_DIR" "$CERT_DIR"
   if [[ "$SQUID_GROUP" != "root" ]]; then
@@ -720,9 +735,10 @@ HEALTHEOF
   cat > "$SQUID_CONF" <<SQUIDEOF
 # Managed by CairnOS setup-cairn-egress.sh (native loopback-only Squid)
 http_port 127.0.0.1:3128
+max_filedescriptors 8192
 
 auth_param basic program ${BASIC_NCSA_AUTH} ${SQUID_PASSWD_FILE}
-auth_param basic children 20 startup=5 idle=5
+auth_param basic children 20 startup=10 idle=5
 auth_param basic realm Cairn Enterprise Egress Gateway
 auth_param basic credentialsttl 2 hours
 
@@ -1118,6 +1134,7 @@ main() {
     if ! nginx -t >/dev/null 2>&1; then
       die "nginx -t failed on existing ${NGINX_CONF}; run with --rotate to regenerate."
     fi
+    configure_squid_systemd_limits
     configure_ufw_if_active
     systemctl enable squid nginx >/dev/null 2>&1
     systemctl restart squid nginx
@@ -1140,6 +1157,7 @@ main() {
 
     log "3/5 Writing hardened native Squid (127.0.0.1:3128) and Nginx (TLS ${GATEWAY_PORT}) configs"
     write_gateway_configs "$PUBLIC_HOST" "$GATEWAY_PORT" "$proxy_user" "$proxy_pass"
+    configure_squid_systemd_limits
     configure_ufw_if_active
 
     log "4/5 Enabling and restarting squid + nginx and writing 0600 credentials under ${CRED_DIR}"
