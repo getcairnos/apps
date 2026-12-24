@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "rules_version": "2026.12.24-1",
+  "updated_at": "2026-12-24T02:20:00Z",
+  "rules": [
+    {
+      "id": "rule-dns-dual-nic-conflict",
+      "fingerprint": "dns_dual_nic_conflict",
+      "severity": "warn",
+      "access_modes": ["direct", "dual_router"],
+      "summary": "检测到双网卡异网段 DNS 解析冲突，可能导致部分 AI 域名解析飘移或超时。",
+      "action": {
+        "action_id": "inspect_dns_dual_nic",
+        "title": "统一由主网关接管 DNS 解析",
+        "whitebox_ui": "network/dns",
+        "dry_run_hint": "预览并清除副网卡冲突 DNS 覆写，保留主网关唯一解析入口。"
+      }
+    },
+    {
+      "id": "rule-dual-router-doh-blocked",
+      "fingerprint": "dual_router_doh_blocked",
+      "severity": "warn",
+      "access_modes": ["dual_router"],
+      "summary": "二级路由模式下独立 DoH 请求被上游阻断，影响分流与连通性。",
+      "action": {
+        "action_id": "disable_doh_fallback",
+        "title": "关闭旁路独立 DoH，改走网关统一分流",
+        "whitebox_ui": "network/dns",
+        "dry_run_hint": "检测并停用冲突的独立 DoH 端点，回退至主路由加密 DNS。"
+      }
+    },
+    {
+      "id": "rule-tls-eof-burst-tunnel",
+      "fingerprint": "tls_eof_burst",
+      "severity": "critical",
+      "access_modes": ["direct", "dual_router"],
+      "summary": "检测到 HTTPS 443 跨境 TLS 握手频繁出现 EOF 中断。",
+      "action": {
+        "action_id": "switch_access_mode_tunnel",
+        "title": "切换至 EasyTier 加密隧道模式",
+        "whitebox_ui": "network/remote-lan",
+        "dry_run_hint": "不改变最终固定落地出口 IP，仅将前置传输升级为 EasyTier 加密隧道。"
+      }
+    },
+    {
+      "id": "rule-vps-ssh-cut-reconnect",
+      "fingerprint": "vps_ssh_cut_on_reconnect",
+      "severity": "critical",
+      "access_modes": ["tunnel", "egress"],
+      "summary": "VPS 覆盖重接时路由切换可能锯断当前管理 SSH 会话。",
+      "action": {
+        "action_id": "use_safe_reconnect_script",
+        "title": "使用幂等安全重接模式（保留 SSH 管理路由）",
+        "whitebox_ui": "network/remote-lan",
+        "dry_run_hint": "先固化管理网段静态路由再热切隧道，避免中断 SSH 控制通道。"
+      }
+    },
+    {
+      "id": "rule-tunnel-exit-ip-mismatch",
+      "fingerprint": "tunnel_exit_ip_mismatch",
+      "severity": "critical",
+      "access_modes": ["tunnel", "egress"],
+      "summary": "EasyTier 出口落地 IP 发生偏移，可能触发强风控 AI 账号安全核验。",
+      "action": {
+        "action_id": "pin_egress_exit_ip",
+        "title": "重新锁定固定落地出口节点",
+        "whitebox_ui": "network/routes",
+        "dry_run_hint": "核验并固定原静态落地出口槽位，确保关联域名同进同出。"
+      }
+    }
+  ]
+}
