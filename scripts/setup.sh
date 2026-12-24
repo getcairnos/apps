@@ -2411,7 +2411,7 @@ run_tunnel_mode() {
 
   local t_tcp="false" t_udp="false" t_rpc="false"
   local poll=0
-  while [[ "$poll" -lt 10 ]]; do
+  while [[ "$poll" -lt 15 ]]; do
     local ss_now=""
     if command -v ss >/dev/null 2>&1; then
       ss_now="$(ss -H -lntu 2>/dev/null || ss -lntu 2>/dev/null || true)"
@@ -2419,6 +2419,15 @@ run_tunnel_mode() {
     t_tcp="$(ss_has_port "$ss_now" "tcp" "$TUNNEL_PORT" "0")"
     t_udp="$(ss_has_port "$ss_now" "udp" "$TUNNEL_PORT" "0")"
     t_rpc="$(ss_has_port "$ss_now" "tcp" "$TUNNEL_RPC_PORT" "1")"
+    if [[ "$t_rpc" != "true" ]]; then
+      if command -v timeout >/dev/null 2>&1; then
+        if timeout 1 bash -c ":</dev/tcp/127.0.0.1/${TUNNEL_RPC_PORT}" >/dev/null 2>&1; then
+          t_rpc="true"
+        fi
+      elif ( exec 3<>"/dev/tcp/127.0.0.1/${TUNNEL_RPC_PORT}" ) >/dev/null 2>&1; then
+        t_rpc="true"
+      fi
+    fi
     if [[ "$t_tcp" == "true" && "$t_udp" == "true" && "$t_rpc" == "true" ]]; then
       break
     fi
@@ -2465,9 +2474,40 @@ run_tunnel_mode() {
 
   local t_err_code="" t_err_hint="" t_err_detail=""
   if [[ "$t_ok" != "true" ]]; then
+    local diag_ss="" diag_journal="" t_reason=""
+    if command -v ss >/dev/null 2>&1; then
+      diag_ss="$(ss -H -lntup 2>/dev/null | grep -E ":(${TUNNEL_PORT}|${TUNNEL_RPC_PORT})([^0-9]|$)" || true)"
+    fi
+    if command -v journalctl >/dev/null 2>&1; then
+      diag_journal="$(journalctl -u cairn-tunnel.service -n 20 --no-pager 2>/dev/null || true)"
+    fi
+    {
+      printf '[setup.sh] Tunnel self-check failed (service=%s, tcp=%s, udp=%s, rpc=%s)\n' "$t_svc" "$t_tcp" "$t_udp" "$t_rpc"
+      printf '[setup.sh] --- ss -H -lntup (%s|%s) ---\n' "$TUNNEL_PORT" "$TUNNEL_RPC_PORT"
+      printf '%s\n' "${diag_ss:-<none>}"
+      printf '[setup.sh] --- journalctl -u cairn-tunnel.service -n 20 ---\n'
+      printf '%s\n' "${diag_journal:-<none>}"
+    } >> "$LOG_FILE" 2>&1 || true
+
+    local svc_now="$t_svc"
+    if command -v systemctl >/dev/null 2>&1; then
+      svc_now="$(systemctl is-active cairn-tunnel.service 2>/dev/null | tr -d '\r\n' | awk '{print $1}' || true)"
+      [[ -z "$svc_now" ]] && svc_now="$t_svc"
+    fi
+    if printf '%s\n' "$diag_journal" | grep -qiE 'address already in use|port.*already|bind.*failed' || \
+       printf '%s\n' "$diag_ss" | awk '/users:\(\(/ && $0 !~ /easytier/ {found=1} END{exit !found}'; then
+      t_reason="疑似端口冲突"
+    elif [[ "$svc_now" != "active" ]]; then
+      t_reason="进程已退出(${svc_now})"
+    elif [[ "$t_rpc" != "true" && "$t_tcp" == "true" && "$t_udp" == "true" ]]; then
+      t_reason="RPC 端口 ${TUNNEL_RPC_PORT} 未就绪"
+    else
+      t_reason="端口监听超时"
+    fi
+
     t_err_code="ERR_RELAY_FAILED"
     t_err_detail="tunnel-selfcheck"
-    t_err_hint="EasyTier 隧道出口服务未完全就绪（service=${t_svc}, tcp=${t_tcp}, udp=${t_udp}, rpc=${t_rpc}），旧 443 服务未被触碰，请检查 /tmp/cairn-setup-all.log。"
+    t_err_hint="EasyTier 隧道出口服务未完全就绪（原因：${t_reason}；service=${t_svc}, tcp=${t_tcp}, udp=${t_udp}, rpc=${t_rpc}），旧 443 服务未被触碰，请检查 /tmp/cairn-setup-all.log。"
   fi
 
   if ! emit_combined_json "" "" "" "" "$t_err_code" "$t_err_hint" "$t_err_detail" "$tunnel_json"; then
@@ -2724,9 +2764,11 @@ ss_has_port() {
       sub(/.*:/, "", port)
       if (port != tp) next
       if (lo == "1") {
-        host = addr
+        host = tolower(addr)
         sub(/:[^:]*$/, "", host)
-        if (host != "127.0.0.1" && host != "[::1]" && host != "::1") next
+        sub(/%[^]]*/, "", host)
+        sub(/%.*/, "", host)
+        if (host != "127.0.0.1" && host != "[::1]" && host != "::1" && host != "[::ffff:127.0.0.1]" && host != "::ffff:127.0.0.1") next
       }
       print "true"
       exit
