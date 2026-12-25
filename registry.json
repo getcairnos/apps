@@ -3,9 +3,10 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-24T23:54:14Z",
+  "updated_at": "2026-12-25T06:18:00Z",
   "mirrors": [
-    "https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/apps"
+    "https://cairnos-1251061640.cos.ap-guangzhou.myqcloud.com/apps",
+    "https://dl.cairnos.net/apps"
   ],
   "plugins": [
     {
@@ -431,7 +432,7 @@
     {
       "id": "hardware-companion",
       "name": "机身硬件管家",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "category": "system",
       "arch": "arm64",
       "min_cairnos_version": "0.9.3",
@@ -440,9 +441,9 @@
         "hw.leds",
         "hw.button"
       ],
-      "download_url": "https://github.com/getcairnos/apps/releases/download/hardware-companion-v1.0.0/hardware-companion-1.0.0-arm64.tar.gz",
-      "sha256": "f5949457ca65a5162b0f19872daf24240e4408d785470a8a738c6e8e5e2c0588",
-      "size_bytes": 3070229,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/hardware-companion-v1.0.1/hardware-companion-1.0.1-arm64.tar.gz",
+      "sha256": "200fdeec007bcbfe46756251932eb5b83df251040b14dfbac818b86df691130c",
+      "size_bytes": 3070488,
       "license": "MIT",
       "description": "通用机身外设自适应管理插件：按硬件探测结果动态提供 PWM 风扇温控曲线、全机身指示灯与夜间熄灯、侧边物理拨杆联动控制。",
       "homepage": "https://github.com/getcairnos/apps"
