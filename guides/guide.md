@@ -19,20 +19,20 @@
 
 将 `YOUR_NET_NAME` 替换为路由器「异地组网 → 网络名称」（禁填 `*`）。
 
-### 场景 D（推荐 · 海外固定出口 + 算力并网一体机）
+### 场景 D（推荐 · 企业自有静态公网出口 + 算力并网一体机）
 
 1. **10 秒只读验货（零安装、零写入）**：
    `curl -fsSL https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh | bash -s -- --check-only`
-   - 核对 `virt`（KVM）、`ram_total_mb`、`port_443_free`、`ai_endpoints`（`openai`/`anthropic`/`xai` 无 403）及 `diag_code`。
+   - 核对 `virt`（KVM）、`ram_total_mb`、`port_443_free`、标准 HTTPS/TLS 连通性检测及 `diag_code`。
    - *国内备源*：`https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh`
-2. **1 行全自动部署**：在路由器「AI 服务 → 算力源与 Key → 接入远端 Linux 算力节点」勾选「同时部署固定出口网关」，复制 `setup.sh --mode residential-node` 命令执行。
+2. **1 行全自动部署**：在路由器「AI 服务 → 算力源与 Key → 接入远端 Linux 算力节点」勾选「同时部署固定出口网关」，复制管理后台生成的 `setup.sh` 固定出口网关与算力并网命令执行。
 3. **验收**：`JSON_REPORT` 三项 `ok=true` 即完工；若报错，按 `error_code` / `error_hint` 处理并保留 `CRNV-*` 诊断码。
 
 ### 场景 A / B / C / 隧道直连（私有中继 / 出口双路径）
 
 - **出口双路径（按需二选一）**：
   - **无前置加速（直连）**：`--mode tunnel --network-name YOUR_NET_NAME --network-secret YOUR_SECRET`（EasyTier KCP/UDP + `--compression none` + BBR，`11010` TCP+UDP；达标后可加 `--retire-legacy-443` 停旧 443）。
-  - **已有前置中转**：保留 `--mode egress`（标准 443 固定出口，直挂现有前置中转、落地 IP 不变）。
+  - **已有企业前置中继**：保留 `--mode egress`（标准 443 固定公网出口，直挂现有前置中继、静态公网出口 IP 不变）。
 - **轻量云网页终端（`ali.sh`）**：`curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/ali.sh | bash -s -- relay YOUR_NET_NAME`（单出口改 `egress`，共存改 `all YOUR_NET_NAME`）。
 - **通用 Linux SSH（先放行 TCP+UDP 11010 / TCP 443）**：
   `curl -fsSL https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh | sudo bash -s -- --mode all --whitelist YOUR_NET_NAME`
