@@ -1,11 +1,10 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-26T01:20:05Z",
+  "updated_at": "2026-12-26T02:59:55Z",
   "probe_method": "easytier-no-tun-disable-p2p-http200",
   "peers": [
     "tcp://225284.xyz:11010",
     "wss://et.xn--6kr850c.com",
-    "tcp://easytier.weiai.org.cn:11010",
     "tcp://183.230.36.171:11010",
     "wss://et.chinokou.cn"
   ],
@@ -13,37 +12,30 @@
     {
       "uri": "tcp://225284.xyz:11010",
       "region": "GLOBAL",
-      "relay_http_ms": 225,
-      "uptime_24h": 0.7334,
-      "verified_at": "2026-12-26T01:20:05Z"
+      "relay_http_ms": 126,
+      "uptime_24h": 0.9986,
+      "verified_at": "2026-12-26T02:59:55Z"
     },
     {
       "uri": "wss://et.xn--6kr850c.com",
       "region": "GLOBAL",
-      "relay_http_ms": 709,
-      "uptime_24h": 0.7339,
-      "verified_at": "2026-12-26T01:20:05Z"
-    },
-    {
-      "uri": "tcp://easytier.weiai.org.cn:11010",
-      "region": "CN",
-      "relay_http_ms": 916,
-      "uptime_24h": 0.735,
-      "verified_at": "2026-12-26T01:20:05Z"
+      "relay_http_ms": 469,
+      "uptime_24h": 0.9972,
+      "verified_at": "2026-12-26T02:59:55Z"
     },
     {
       "uri": "tcp://183.230.36.171:11010",
       "region": "CN",
-      "relay_http_ms": 1035,
-      "uptime_24h": 0.735,
-      "verified_at": "2026-12-26T01:20:05Z"
+      "relay_http_ms": 875,
+      "uptime_24h": 0.9986,
+      "verified_at": "2026-12-26T02:59:55Z"
     },
     {
       "uri": "wss://et.chinokou.cn",
       "region": "CN",
-      "relay_http_ms": 1287,
+      "relay_http_ms": 1174,
       "uptime_24h": 0.7351,
-      "verified_at": "2026-12-26T01:20:05Z"
+      "verified_at": "2026-12-26T02:59:55Z"
     }
   ]
 }
