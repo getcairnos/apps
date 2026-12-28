@@ -33,18 +33,20 @@ Validate against `sdk/manifest.schema.json` (JSON Schema Draft 2020-12):
 - `id`: `^[a-z0-9][a-z0-9-]{2,31}$` (`official-` prefix reserved)
 - `name`: string (<= 24 chars) or `{"zh-CN": "...", "zh-HK": "...", "en": "..."}` (`zh-CN` required)
 - `version`: `MAJOR.MINOR.PATCH`
-- `min_cairnos_version`: SemVer `0.9.0+` (recommended: `"0.9.0"`)
+- `min_core_version` (optional, alias `min_host_version`): SemVer `0.9.0+` (e.g. `"0.9.3"`) checked by the router runtime. **Do NOT put `min_cairnos_version`, `category`, or `license` in `manifest.json`** — those fields belong strictly in marketplace `registry.json` and will be rejected as unknown fields by the router host.
+- `required_capabilities` / `recommended_capabilities`: optional array (max 16) of capability IDs matching `^[a-z0-9][a-z0-9._:-]{0,63}$` (e.g. `hw.pwm_fan`, `hw.leds`, `hw.button`, `net_tun`)
 - `description`: 1–120 chars
 - `author`: <= 64 chars (optional); `homepage`: `https://...` (optional)
-- `arch`: `"any"` (pure shell) or `"arm64"` / `"amd64"` (static binary)
+- `arch`: `"any"` (pure shell) or `"arm64"` (static Linux ARM64 binary)
 - `on`: map of event name -> `bin/<script>` (short task, max 30 s)
 - `schedule`: `{"every_sec": 60..86400}` (required iff `on` contains `schedule.tick`)
-- `run`: `{"entry": "bin/...", "reload": "restart"|"sighup", "health": {"type":"process"}|{"type":"http","path":"/health","port":1024..65535}, "uninstall": "bin/..."}` (at least one of `on` or `run` required)
-- `permissions`: array of `{"id": "<whitelist>", "reason": "<4-80 chars>"}`
+- `run`: `{"entry": "bin/...", "reload": "restart"|"sighup", "health": {"type":"process"}|{"type":"http","path":"/health","port":1024..65535}, "uninstall": "bin/...", "diagnostic_path": "/api/diagnostic-bundle"}` (at least one of `on` or `run` required; `diagnostic_path` must be 2–64 chars, start with `/`, with no trailing `/`, `//`, `..`, or `.` segments)
+- `notify_sink`: optional boolean (`true` requires `notify.sink` permission)
+- `permissions`: array (max 12) of `{"id": "<whitelist>", "reason": "<4-80 chars>"}`
 - `resources`: `{"memory_mb": 8..256}` (shell >= 8, binary >= 24)
 - `ui`: `"schema.json"` (required)
 
-### Permission Whitelist (v1)
+### Permission Whitelist (v1, 12 Permissions)
 
 | ID | Capability |
 | :--- | :--- |
@@ -54,6 +56,12 @@ Validate against `sdk/manifest.schema.json` (JSON Schema Draft 2020-12):
 | `net.upstream.direct` | `GET`/`POST /v1/net/upstream/direct` managed alias interfaces |
 | `storage.plugin.rw` | Read/write `$PLUGIN_DATA_DIR` |
 | `notify.send` | `POST /v1/notify/send` (public `https://` only, SSRF-blocked, 4 KB, 10/min) |
+| `notify.sink` | Receive host alerts as a notification sink (`notify_sink: true`, `notify.sink` event) |
+| `license.read` | Read router license tier/state and `license.changed` event |
+| `policy.read` | Read-only routing policy summary |
+| `ai.chat` | Call host-managed AI chat endpoint |
+| `hw.control` | Controlled PWM fan / LED / button API and `hw.button` event |
+| `net.switch` | Controlled Wi-Fi / split-route mode switching actions |
 
 ### Host Events (`on`)
 
@@ -67,6 +75,11 @@ Each handler receives `PLUGIN_EVENT_NAME`, `PLUGIN_EVENT_TIME` (RFC 3339 UTC), a
 - `config.changed` (none) -> `MODULE`, `SNAPSHOT_ID`
 - `storage.low` (`sys.metrics.read`) -> `MOUNT`, `FREE_MB`
 - `plugin.breaker_tripped` (none) -> `PLUGIN_ID`, `REASON`
+- `license.changed` (`license.read`) -> `OLD_TIER`, `NEW_TIER`, `ACTIVATED`
+- `proxy.failover` (none) -> `SLOT_ID`, `FROM_NODE`, `TO_NODE`, `REASON`
+- `guard.alert` (none) -> `CATEGORY`, `SEVERITY`, `SUMMARY`, `DEVICE_IP`
+- `notify.sink` (`notify.sink`) -> `EVENT`, `LEVEL`, `TITLE`, `BODY`, `SOURCE`
+- `hw.button` (`hw.control`) -> `BUTTON`, `ACTION`, `STATE`
 - `schedule.tick` (none, requires `schedule.every_sec`)
 
 ### Injected Environment Variables

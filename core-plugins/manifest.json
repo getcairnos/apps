@@ -11,8 +11,8 @@
       "version": "1.0.1",
       "min_core_version": "0.9.0",
       "filename": "app-market-1.0.1.tar.gz",
-      "sha256": "bf3feb08977e683b2060cf25231a31b8dd819f18969b944242b94fe7c26bc15c",
-      "size_bytes": 108997,
+      "sha256": "213cff15e476630c253df322d2f19bb0bfc3649f5d6952203a721229382d0308",
+      "size_bytes": 109615,
       "summary": "Signed hot-update v1.0.1 for app-market and ai-assistant",
       "released_at": "2026-12-28T00:00:00Z"
     },
@@ -21,8 +21,8 @@
       "version": "1.0.1",
       "min_core_version": "0.9.0",
       "filename": "ai-assistant-1.0.1.tar.gz",
-      "sha256": "bbd2153d1b8deaaa199e796ddd35fc0ebc3f9ca9fe1327ea2bba18c9f0fe7d2c",
-      "size_bytes": 99663,
+      "sha256": "500df7afdb1bd7bb4dfd25f962f9b2df40c7107666fef789e5bd78157c43b27a",
+      "size_bytes": 99941,
       "summary": "Signed hot-update v1.0.1 for app-market and ai-assistant",
       "released_at": "2026-12-28T00:00:00Z"
     }

@@ -40,41 +40,40 @@
       "description": "Optional navigation sort weight when pinned to the sidebar.",
       "type": "integer",
       "minimum": 0,
-      "maximum": 999
+      "maximum": 9999
     },
     "version": {
       "description": "Semantic version MAJOR.MINOR.PATCH (e.g. 1.0.0).",
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
     },
-    "min_cairnos_version": {
-      "description": "Minimum CairnOS firmware version required (SemVer 0.9.0+, optional -prerelease suffix, e.g. 0.9.0 or 0.9.3-preview1).",
-      "type": "string",
-      "pattern": "^(0\\.(9|[1-9][0-9]+)\\.(0|[1-9][0-9]*)|[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*))(-[0-9A-Za-z.-]+)?$"
-    },
     "min_core_version": {
-      "description": "Optional host core compatibility alias for minimum firmware version (SemVer MAJOR.MINOR.PATCH with optional -prerelease).",
+      "description": "Minimum host core firmware version enforced by the router runtime during install/load (SemVer MAJOR.MINOR.PATCH with optional -prerelease, e.g. 0.9.3). Note: marketplace-only fields (min_cairnos_version, category, license) belong in registry.json, NOT in manifest.json.",
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
     },
-    "category": {
-      "description": "Optional marketplace category aligned with registry.json.",
-      "enum": [
-        "system",
-        "network",
-        "diagnostics",
-        "storage",
-        "automation",
-        "security",
-        "theme",
-        "utility"
-      ]
-    },
-    "license": {
-      "description": "Optional SPDX license identifier (e.g. MIT, Apache-2.0, BSD-3-Clause).",
+    "min_host_version": {
+      "description": "Optional compatibility alias for min_core_version (SemVer MAJOR.MINOR.PATCH with optional -prerelease).",
       "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "required_capabilities": {
+      "description": "Hard host capabilities required for this plugin to install and start (up to 16 identifiers, e.g. license.read, host_api:1).",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/capability_id"
+      }
+    },
+    "recommended_capabilities": {
+      "description": "Optional hardware or kernel capabilities that unlock full features when present on the target router (up to 16 identifiers, e.g. hw.pwm_fan, hw.leds, hw.button, net_tun).",
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/capability_id"
+      }
     },
     "description": {
       "description": "Concise plugin summary (1 to 120 characters).",
@@ -95,8 +94,8 @@
       "maxLength": 200
     },
     "arch": {
-      "description": "Target CPU architecture: 'any' or 'noarch' for pure POSIX shell plugins; 'arm64' or 'amd64' for statically linked binaries. Binary entries MUST NOT declare 'any' or 'noarch'.",
-      "enum": ["any", "noarch", "arm64", "amd64"]
+      "description": "Target CPU architecture accepted by the router host: 'any' for pure POSIX shell plugins; 'arm64' for statically linked Linux ARM64 binaries. Binary entries MUST declare 'arm64'.",
+      "enum": ["any", "arm64"]
     },
     "run": {
       "$ref": "#/$defs/run"
@@ -116,6 +115,11 @@
           "config.changed",
           "storage.low",
           "plugin.breaker_tripped",
+          "license.changed",
+          "proxy.failover",
+          "guard.alert",
+          "notify.sink",
+          "hw.button",
           "schedule.tick"
         ]
       },
@@ -137,10 +141,14 @@
         }
       }
     },
+    "notify_sink": {
+      "description": "Set true when this plugin acts as a notification sink receiving unified host alerts. Requires the 'notify.sink' permission.",
+      "type": "boolean"
+    },
     "permissions": {
-      "description": "Whitelisted Host API permissions requested by this plugin. Each permission id may appear at most once and must include a human-readable reason displayed in the install dialog.",
+      "description": "Whitelisted Host API permissions requested by this plugin (max 12). Each permission id may appear at most once and must include a human-readable reason displayed in the install dialog.",
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 12,
       "uniqueItems": true,
       "items": {
         "$ref": "#/$defs/permission"
@@ -197,7 +205,7 @@
       }
     },
     {
-      "description": "A binary event handler (path not ending in .sh) requires a compiled arch (arm64/amd64) and at least 24 MB memory.",
+      "description": "A binary event handler (path not ending in .sh) requires arch 'arm64' and at least 24 MB memory.",
       "if": {
         "required": ["on"],
         "properties": {
@@ -210,7 +218,7 @@
       },
       "then": {
         "properties": {
-          "arch": { "enum": ["arm64", "amd64"] },
+          "arch": { "enum": ["arm64"] },
           "resources": {
             "properties": {
               "memory_mb": { "minimum": 24 }
@@ -220,7 +228,7 @@
       }
     },
     {
-      "description": "A binary resident entry (run.entry not ending in .sh) requires a compiled arch (arm64/amd64) and at least 24 MB memory.",
+      "description": "A binary resident entry (run.entry not ending in .sh) requires arch 'arm64' and at least 24 MB memory.",
       "if": {
         "required": ["run"],
         "properties": {
@@ -234,7 +242,7 @@
       },
       "then": {
         "properties": {
-          "arch": { "enum": ["arm64", "amd64"] },
+          "arch": { "enum": ["arm64"] },
           "resources": {
             "properties": {
               "memory_mb": { "minimum": 24 }
@@ -242,9 +250,36 @@
           }
         }
       }
+    },
+    {
+      "description": "Declaring notify_sink: true requires the notify.sink permission.",
+      "if": {
+        "required": ["notify_sink"],
+        "properties": {
+          "notify_sink": { "const": true }
+        }
+      },
+      "then": {
+        "properties": {
+          "permissions": {
+            "contains": {
+              "type": "object",
+              "required": ["id"],
+              "properties": {
+                "id": { "const": "notify.sink" }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
+    "capability_id": {
+      "description": "Lowercase host or hardware capability identifier (e.g. hw.pwm_fan, hw.leds, hw.button, net_tun, license.read, host_api:1).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]{0,63}$"
+    },
     "package_path": {
       "description": "Relative path inside bin/, one level deep, no directory traversal.",
       "type": "string",
@@ -291,6 +326,16 @@
         "uninstall": {
           "description": "Optional cleanup script under bin/ run as plugin uid (30 s timeout) before ledger cleanup.",
           "$ref": "#/$defs/package_path"
+        },
+        "diagnostic_path": {
+          "description": "Optional loopback diagnostic bundle HTTP path (e.g. /api/diagnostic-bundle) served on 127.0.0.1:<run.health.port>. Must be 2-64 chars, start with '/', and contain no trailing '/', '//', '..' or '.' segments.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)*$",
+          "not": {
+            "pattern": "(?:\\.\\.|/\\.(?:/|$))"
+          }
         }
       }
     },
@@ -332,14 +377,20 @@
       "required": ["id", "reason"],
       "properties": {
         "id": {
-          "description": "Official CairnOS v1 permission whitelist.",
+          "description": "Official CairnOS v1 Host API permission whitelist (12 permissions). Note: kernel/hardware capabilities such as net_tun, hw.pwm_fan, hw.leds, and hw.button are declared under recommended_capabilities / required_capabilities rather than permissions.",
           "enum": [
             "sys.metrics.read",
             "net.lan.read",
             "net.wan.read",
             "net.upstream.direct",
             "storage.plugin.rw",
-            "notify.send"
+            "notify.send",
+            "notify.sink",
+            "license.read",
+            "policy.read",
+            "ai.chat",
+            "hw.control",
+            "net.switch"
           ]
         },
         "reason": {

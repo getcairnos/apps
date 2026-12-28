@@ -52,15 +52,27 @@ my-plugin/
 - `id`: 小写字母、数字与连字符（3–32 位，`official-` 前缀保留给官方插件）。
 - `name`: 字符串或 `{ "zh-CN": "...", "zh-HK": "...", "en": "..." }`（`zh-CN` 必填）。
 - `version`: 语义化版本 `MAJOR.MINOR.PATCH`。
-- `min_cairnos_version`: 推荐声明最低兼容固件版本（如 `"0.9.0"`）。
-- `arch`: `"any"`（纯 Shell）或 `"arm64"` / `"amd64"`（静态二进制，且 `resources.memory_mb >= 24`）。
-- `permissions`: 仅限 v1 白名单 6 项权限，每项必须附带向用户透明展示的 `reason`：
+- `min_core_version`（可选，兼容别名 `min_host_version`）：路由器宿主运行时在安装/启动阶段强制校验的最低固件版本（SemVer，例如 `"0.9.3"`）。
+  - **字段归属注意**：`min_cairnos_version`、`category`、`license` 属于应用市场索引 [`registry.json`](../docs/REGISTRY_SCHEMA.md) 条目元数据，**严禁写入插件包内的 `manifest.json`**（路由器宿主解析器会严格拒绝未知顶层字段）。
+- `required_capabilities` / `recommended_capabilities`（可选，最多 16 项）：声明插件运行强依赖或推荐探测的宿主/硬件/内核能力标识（格式 `^[a-z0-9][a-z0-9._:-]{0,63}$`）：
+  - 典型硬件/内核能力：`hw.pwm_fan`（PWM 风扇）、`hw.leds`（机身指示灯）、`hw.button`（物理拨杆/按键）、`net_tun`（内核 TUN 设备，如异地组网插件声明 `"recommended_capabilities": ["net_tun"]`）。
+  - 注意：`net_tun` 等属于硬件/内核能力声明，填在 `recommended_capabilities` / `required_capabilities`，**不属于** `permissions` 白名单。
+- `arch`: 仅接受 `"any"`（纯 POSIX Shell）或 `"arm64"`（静态链接 Linux ARM64 二进制，且 `resources.memory_mb >= 24`）。
+- `run.diagnostic_path`（可选）：回环诊断包 HTTP 路径（如 `"/api/diagnostic-bundle"`），仅监听 `127.0.0.1:<run.health.port>`，须为 2–64 字符、以 `/` 开头、不含尾 `/`、`//`、`..` 或 `.` 路径段。
+- `notify_sink`（可选布尔值）：设为 `true` 时表示插件作为宿主统一告警接收端，必须在 `permissions` 中同时申请 `notify.sink`。
+- `permissions`: 仅限 v1 白名单 **12 项**权限（最多声明 12 项），每项必须附带向用户透明展示的 `reason`：
   - `sys.metrics.read` — 读取系统指标 / 接收 `storage.low`
   - `net.lan.read` — 读取局域网设备档案与流量 / 接收 `device.online`、`device.offline`
   - `net.wan.read` — 读取 WAN 状态 / 接收 `wan.up`、`wan.down`、`wan.ip_changed`
   - `net.upstream.direct` — 安全管理 WAN 物理口无网关直连别名
   - `storage.plugin.rw` — 读写插件专属数据目录 `$PLUGIN_DATA_DIR`
   - `notify.send` — 通过宿主受控通知出口发送通知（仅公网 `https://`，内置 SSRF 拦截）
+  - `notify.sink` — 作为统一通知接收端订阅 `notify.sink` 系统告警并转发至外部渠道
+  - `license.read` — 只读查询当前设备授权等级与状态 / 接收 `license.changed`
+  - `policy.read` — 只读查询当前分流策略摘要
+  - `ai.chat` — 调用宿主受控 AI 语义接口
+  - `hw.control` — 通过宿主受控白名单接口读写风扇 PWM、机身指示灯并接收 `hw.button` 物理拨杆事件
+  - `net.switch` — 通过宿主受控接口执行无线开关、分流模式切换等受限网络动作
 - `ui`: 固定为 `"schema.json"`。
 
 ### 2.2 `schema.json` 声明式 UI 与自动 AI 工具派生

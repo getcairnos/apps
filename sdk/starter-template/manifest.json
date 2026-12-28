@@ -7,9 +7,7 @@
     "en": "Hello Cairn Plugin"
   },
   "version": "1.0.0",
-  "min_cairnos_version": "0.9.0",
-  "category": "utility",
-  "license": "MIT",
+  "min_core_version": "0.9.0",
   "description": "最小可编译纯白 Go 插件脚手架：内置 127.0.0.1 /health 健康探针、双主题 /ui 页面与原子状态写入示例。",
   "author": "CairnOS Community",
   "homepage": "https://github.com/getcairnos/apps/tree/main/sdk/starter-template",

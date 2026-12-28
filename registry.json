@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-28T00:00:00Z",
+  "updated_at": "2026-12-28T12:14:21Z",
   "mirrors": [
     "https://cairnos-1251061640.cos.ap-guangzhou.myqcloud.com/apps",
     "https://dl.cairnos.net/apps"
@@ -17,8 +17,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/ai-service-v2.2.21/ai-service-2.2.21-arm64.tar.gz",
-      "sha256": "8291fb25f62172fb52d1efea0c448147d931b459c6a5e82624f7bc5acc8808ac",
-      "size_bytes": 4566137,
+      "sha256": "7899c20164f0b19072acc64e51d1e0f2911fe8c21f3688e118a51a452c01a6e1",
+      "size_bytes": 4185611,
       "license": "MIT",
       "description": "统一 AI 服务核心插件：集多厂商加密上游模型池、局域网子 Key 分发、混合模型省钱路由与月度省钱看板、去重回放、会话粘性及统一 FinOps 账本于一体。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -26,13 +26,13 @@
     {
       "id": "native-remote-lan",
       "name": "异地组网",
-      "version": "1.4.7",
+      "version": "1.5.2",
       "category": "network",
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.4.7/native-remote-lan-1.4.7-arm64.tar.gz",
-      "sha256": "c409f67638c6d8fdca10a899bbb1dafd34726257a3749de1fca4530d4d90034e",
-      "size_bytes": 3301997,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/native-remote-lan-v1.5.2/native-remote-lan-1.5.2-arm64.tar.gz",
+      "sha256": "a969c6ed77ce82374a099bc378f31eede1e63ccf0036de130c4feda7c9c581cd",
+      "size_bytes": 3383156,
       "license": "MIT",
       "description": "基于纯 Go WireGuard 协议的异地组网与内网互联插件，支持中心/分支/双路由配对、X25519 密钥与扫码签发、多中继延迟拨测切换、访问控制 ACL 及白盒快照撤回。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -59,8 +59,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-speedtest-v1.0.2/native-speedtest-1.0.2-arm64.tar.gz",
-      "sha256": "67eea43ee5103d58734281e0a8cc82d3b05e5d3541323da8e84d92265f4a31a1",
-      "size_bytes": 3086777,
+      "sha256": "e19750345278b8e425c025a62837b0309bccbd71e41de7d400e73f4208984672",
+      "size_bytes": 3090353,
       "license": "MIT",
       "description": "纯本地内网千兆与 2.5G 极速测速、物理网口协商速率检测（快速发现网线掉百兆或半双工）与多节点外网宽带延迟连通快测，护盘低频保存最近 30 条测速历史并同步状态摘要。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -101,8 +101,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-zerotier-v1.0.2/native-zerotier-1.0.2-arm64.tar.gz",
-      "sha256": "4fb3f0726533737e70a2aea70a4a4be3c9286586b64944ae8464f68be11d434d",
-      "size_bytes": 3126129,
+      "sha256": "44017cf7c8553cbfc163901ca799b2293ec0515682ffcad090965f7b4d7e5d16",
+      "size_bytes": 3129948,
       "license": "MIT",
       "description": "独立第三方控制面板（非 ZeroTier 官方），不含客户端二进制，客户端需用户按需安装并遵守上游 BSL 1.1 等协议；支持多 Network ID 管理、私有 Moon/Planet 指引、链路体检及多组网路由防冲突护栏。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -157,8 +157,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-ai-patrol-v1.0.2/native-ai-patrol-1.0.2-arm64.tar.gz",
-      "sha256": "53bd89f68d4b791ee151263572093e28ea406006fe608cbf988e0b184bf75235",
-      "size_bytes": 3131321,
+      "sha256": "928a38b38e9c7152f297179306e7abb167dcb39e625dc14e37b761425acbba71",
+      "size_bytes": 3132560,
       "license": "MIT",
       "description": "7x24 定时巡检外网连通性、关键主机可达性、局域网设备变化与系统健康水位，并通过飞书、企业微信、钉钉或通用 Webhook 推送白盒告警与恢复通知。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -185,8 +185,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-dns-bench-v1.0.3/native-dns-bench-1.0.3-arm64.tar.gz",
-      "sha256": "e95eda675c1a06efa004a7f791bc52f153e2963e47b3d6546efb8b597d67637f",
-      "size_bytes": 3465059,
+      "sha256": "af26b3b8226112b07d4a369f789ec7b68d19c85b7237d3e5cfd497f3a7ab7523",
+      "size_bytes": 3467665,
       "license": "MIT",
       "description": "并发比对多个上游 DNS 的解析延迟与结果一致性，支持 A/AAAA/CNAME/TXT 探测、异常网段告警及联调 hosts 导出。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -283,8 +283,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-alert-relay-v1.0.5/native-alert-relay-1.0.5-arm64.tar.gz",
-      "sha256": "7946a85773f29a366daf11526b22b70252de376384bff33c887c0f35ed701fab",
-      "size_bytes": 3663909,
+      "sha256": "bb89e59bdba3c1e9fe16ecaf909a187e591d681bab99620ef370efe0cdc5688d",
+      "size_bytes": 3664950,
       "license": "MIT",
       "description": "统一聚合转发系统与业务告警至企业微信、飞书、钉钉、Bark 或通用 Webhook，支持加签与投递记录审计。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -311,8 +311,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/netdiag-lab-v1.0.2/netdiag-lab-1.0.2-arm64.tar.gz",
-      "sha256": "deceb8822dd6dc7138a3abca91feff7e857ba6cbd59e6c273adbb44859cb8477",
-      "size_bytes": 3188778,
+      "sha256": "d7e594b87cce2fa37541570bfd272607f102cd48c01078d2fc73e1c7648d8bd4",
+      "size_bytes": 3193423,
       "license": "MIT",
       "description": "一站式网络诊断与压测工具，集成 NAT 类型探测、内网吞吐测速、多路空闲保活耐力测试、单设备连接抓拍及宽带出口连通性核验。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -353,8 +353,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-ai-probe-v1.0.3/native-ai-probe-1.0.3-arm64.tar.gz",
-      "sha256": "441565059c439ce16f1136e4bddb7133998b0d53edacfd7ae531e4c3d1757fef",
-      "size_bytes": 3684844,
+      "sha256": "87ca7febb16110d9089e69dc56cd75f7506e89e6ea2028b5e3704c0039fabe8b",
+      "size_bytes": 3686108,
       "license": "MIT",
       "description": "实时巡检多厂商主流大模型 API 连通性与响应延迟，密钥本地加密存储，异常一目了然。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -381,8 +381,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-ai-dlp-v1.0.1/native-ai-dlp-1.0.1-arm64.tar.gz",
-      "sha256": "9f0e224763c22e23030c96280742060002cd9fc1bd54bd9b46fd63e19c7bcd3a",
-      "size_bytes": 3678273,
+      "sha256": "adc94c596801f7d5264264d41e45738ac67a8ea011fcccecb519eea4b3d0d8b9",
+      "size_bytes": 3683347,
       "license": "MIT",
       "description": "纯本地 AI 数据防泄密守卫：三档模式防手滑（仅提醒/自动脱敏/严格拦截），覆盖密钥私钥、隐私词库脱敏与 AI 服务域名频次审计，零正文留存、不做 HTTPS 解密。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -395,8 +395,8 @@
       "arch": "arm64",
       "min_cairnos_version": "0.9.0",
       "download_url": "https://github.com/getcairnos/apps/releases/download/native-web-monitor-v1.2.2/native-web-monitor-1.2.2-arm64.tar.gz",
-      "sha256": "09de38d2659386d1f0fa42065d13bf05d69e818836175927b48546c66af6825e",
-      "size_bytes": 3811260,
+      "sha256": "00d387cee4ea6921914450183ab945e9511742d9edb2b94d9eee4959295765a3",
+      "size_bytes": 3812365,
       "license": "MIT",
       "description": "纯 Go 原生双轨网页内容与用量监控中枢：支持公开页 HTML/JSON/RSS 直采、浏览器协同调度、零 Token 阈值告警、统一 AI 总线按需中文摘要与多通道通知；仅用于公开合规页面及已授权数据变更监控。",
       "homepage": "https://github.com/getcairnos/apps"
@@ -418,7 +418,7 @@
     {
       "id": "hardware-companion",
       "name": "机身硬件管家",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "category": "system",
       "arch": "arm64",
       "min_cairnos_version": "0.9.3",
@@ -427,9 +427,9 @@
         "hw.leds",
         "hw.button"
       ],
-      "download_url": "https://github.com/getcairnos/apps/releases/download/hardware-companion-v1.0.1/hardware-companion-1.0.1-arm64.tar.gz",
-      "sha256": "200fdeec007bcbfe46756251932eb5b83df251040b14dfbac818b86df691130c",
-      "size_bytes": 3070488,
+      "download_url": "https://github.com/getcairnos/apps/releases/download/hardware-companion-v1.0.2/hardware-companion-1.0.2-arm64.tar.gz",
+      "sha256": "21ece015394d1265fe57a376a3293fa0bd3dfc017a6931eba6749bcc79e9d74e",
+      "size_bytes": 3085040,
       "license": "MIT",
       "description": "通用机身外设自适应管理插件：按硬件探测结果动态提供 PWM 风扇温控曲线、全机身指示灯与夜间熄灯、侧边物理拨杆联动控制。",
       "homepage": "https://github.com/getcairnos/apps"

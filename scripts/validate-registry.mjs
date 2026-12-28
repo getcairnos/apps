@@ -29,10 +29,11 @@ import { isBlockedOverseasHost, normalizeAndValidatePublicRelayURI } from "./pub
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-// Official CairnOS PurposePlugin Ed25519 public key (public data; matches firmware trustanchor).
+// Official CairnOS PurposePlugin Ed25519 public keys (public data; matches release-origins.json & firmware trustanchor).
+// Includes ADR-078 Dual-iPhone Primary (iPhone13) + Standby (iPhoneXR4) + transition key.
 // Can be overridden or extended (comma-separated 64-hex keys for rotation) via CAIRN_PLUGIN_PUBKEY_HEX.
 const DEFAULT_PLUGIN_PUBKEY_HEX =
-  "37626524b874aabfb5ce371db4acccfc77074dc1825ff90b415ea418d25a296e";
+  "ed349dd6804ebe96682cbe8c047c202d003b9fdc24630f66b1b218e7c079edf3,32df8a854cd69ed024f841682a63ed8feb9921369bed189c80ba73412b581f47,37626524b874aabfb5ce371db4acccfc77074dc1825ff90b415ea418d25a296e";
 
 // RFC 8410 ASN.1 SubjectPublicKeyInfo header for raw 32-byte Ed25519 public keys.
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
