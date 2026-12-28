@@ -32,9 +32,9 @@ import {
   extractCandidatesFromUptimeKuma,
   normalizeAndValidatePublicRelayURI,
   rankVerifiedRelays,
-  resolveAndCheckPublicDNS,
   runPublicRelaySelfTest,
   signSigSetPayload,
+  verifyDomesticCNRelay,
 } from "./public-relay-utils.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -50,12 +50,11 @@ const HEARTBEAT_API = "https://info.qtet.cn/uptime/api/status-page/heartbeat/eas
 const DEFAULT_PLUGIN_PUBKEY_HEX =
   "37626524b874aabfb5ce371db4acccfc77074dc1825ff90b415ea418d25a296e";
 
+// Pure-domestic mainland China (CN) seed relays ONLY. Overseas/non-CN relays are strictly forbidden.
 const BUILTIN_SEED_CANDIDATES = [
   { uri: "tcp://easytier.weiai.org.cn:11010", region: "CN", uptime24h: 1.0, rateLimited: false },
   { uri: "tcp://183.230.36.171:11010", region: "CN", uptime24h: 0.9, rateLimited: false },
-  { uri: "tcp://225284.xyz:11010", region: "CN", uptime24h: 1.0, rateLimited: false },
   { uri: "tcp://et1.fuis.top:11010", region: "CN", uptime24h: 0.95, rateLimited: false },
-  { uri: "udp://us01.225284.xyz:11010", region: "GLOBAL", uptime24h: 1.0, rateLimited: false },
   { uri: "tcp://et-cn-02.kivotos.online:11010", region: "CN", uptime24h: 0.99, rateLimited: true },
 ];
 
@@ -344,6 +343,7 @@ async function main() {
       fetchJsonWithTimeout(HEARTBEAT_API, 8000),
     ]);
     for (const c of extractCandidatesFromUptimeKuma(statusDoc, hbDoc)) {
+      if (c.region !== "CN") continue;
       candidateMap.set(c.uri, c);
     }
     console.log(`[probe-public-relays] Fetched ${candidateMap.size} candidate(s) from community status feed.`);
@@ -352,18 +352,20 @@ async function main() {
   }
 
   for (const seed of BUILTIN_SEED_CANDIDATES) {
+    if (seed.region !== "CN") continue;
     const clean = normalizeAndValidatePublicRelayURI(seed.uri);
-    if (clean && !candidateMap.has(clean)) candidateMap.set(clean, { ...seed, uri: clean });
+    if (clean && !candidateMap.has(clean)) candidateMap.set(clean, { ...seed, uri: clean, region: "CN" });
   }
   if (existsSync(opts.outFile)) {
     try {
       const prev = JSON.parse(readFileSync(opts.outFile, "utf8"));
       for (const item of Array.isArray(prev?.relays) ? prev.relays : []) {
+        if (item?.region !== "CN") continue;
         const clean = normalizeAndValidatePublicRelayURI(item?.uri || item);
         if (clean && !candidateMap.has(clean)) {
           candidateMap.set(clean, {
             uri: clean,
-            region: item?.region === "GLOBAL" ? "GLOBAL" : "CN",
+            region: "CN",
             uptime24h: typeof item?.uptime_24h === "number" ? item.uptime_24h : 0.9,
             rateLimited: false,
           });
@@ -374,10 +376,15 @@ async function main() {
 
   const safeCandidates = [];
   for (const cand of candidateMap.values()) {
-    if (await resolveAndCheckPublicDNS(cand.uri)) {
-      safeCandidates.push(cand);
+    if (cand.region !== "CN") {
+      console.warn(`[probe-public-relays] Skipping ${cand.uri} (non-CN region: ${cand.region})`);
+      continue;
+    }
+    const geoCheck = await verifyDomesticCNRelay(cand.uri);
+    if (geoCheck.ok) {
+      safeCandidates.push({ ...cand, region: "CN" });
     } else {
-      console.warn(`[probe-public-relays] Skipping ${cand.uri} (DNS failed or resolved to private/reserved IP)`);
+      console.warn(`[probe-public-relays] Skipping ${cand.uri} (domestic CN IP/ASN check failed: ${geoCheck.reason})`);
     }
   }
   if (safeCandidates.length === 0) {
@@ -454,7 +461,7 @@ async function main() {
     peers: nextPeers,
     relays: ranked.map((r) => ({
       uri: r.uri,
-      region: r.region,
+      region: "CN",
       relay_http_ms: r.relayHttpMs,
       uptime_24h: r.uptime24h,
       verified_at: nowISO,

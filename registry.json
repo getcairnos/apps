@@ -3,7 +3,7 @@
   "registry_id": "cairnos-official",
   "name": "CairnOS Official Apps",
   "homepage": "https://github.com/getcairnos/apps",
-  "updated_at": "2026-12-25T09:53:59Z",
+  "updated_at": "2026-12-28T00:00:00Z",
   "mirrors": [
     "https://cairnos-1251061640.cos.ap-guangzhou.myqcloud.com/apps",
     "https://dl.cairnos.net/apps"
@@ -35,20 +35,6 @@
       "size_bytes": 3301997,
       "license": "MIT",
       "description": "基于纯 Go WireGuard 协议的异地组网与内网互联插件，支持中心/分支/双路由配对、X25519 密钥与扫码签发、多中继延迟拨测切换、访问控制 ACL 及白盒快照撤回。",
-      "homepage": "https://github.com/getcairnos/apps"
-    },
-    {
-      "id": "cairn-tg-bot",
-      "name": "Telegram AI 助手",
-      "version": "2.3.0",
-      "category": "automation",
-      "arch": "arm64",
-      "min_cairnos_version": "0.9.0",
-      "download_url": "https://github.com/getcairnos/apps/releases/download/cairn-tg-bot-v2.3.0/cairn-tg-bot-2.3.0-arm64.tar.gz",
-      "sha256": "381c73a31771a468de036eee989e619d4492e8c2319b2896ce64646fa25b735e",
-      "size_bytes": 3303512,
-      "license": "MIT",
-      "description": "面向 Telegram 的轻量 AI 客服与群管助手：支持多图相册与短视频排障、大图等比缩放、HTML 运维状态卡与快捷按钮、知识库盲区日报、AI 语义反垃圾/防诈骗、云端 FAQ 同步及远程大管家。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -174,7 +160,7 @@
       "sha256": "53bd89f68d4b791ee151263572093e28ea406006fe608cbf988e0b184bf75235",
       "size_bytes": 3131321,
       "license": "MIT",
-      "description": "7x24 定时巡检外网连通性、关键主机可达性、局域网设备变化与系统健康水位，并通过飞书、企业微信、钉钉、Telegram 或通用 Webhook 推送白盒告警与恢复通知。",
+      "description": "7x24 定时巡检外网连通性、关键主机可达性、局域网设备变化与系统健康水位，并通过飞书、企业微信、钉钉或通用 Webhook 推送白盒告警与恢复通知。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -300,7 +286,7 @@
       "sha256": "7946a85773f29a366daf11526b22b70252de376384bff33c887c0f35ed701fab",
       "size_bytes": 3663909,
       "license": "MIT",
-      "description": "统一聚合转发系统与业务告警至企业微信、飞书、钉钉、Bark、Telegram 或通用 Webhook，支持加签与投递记录审计。",
+      "description": "统一聚合转发系统与业务告警至企业微信、飞书、钉钉、Bark 或通用 Webhook，支持加签与投递记录审计。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -328,7 +314,7 @@
       "sha256": "deceb8822dd6dc7138a3abca91feff7e857ba6cbd59e6c273adbb44859cb8477",
       "size_bytes": 3188778,
       "license": "MIT",
-      "description": "一站式网络诊断与压测工具，集成 NAT 类型探测、内网吞吐测速、多路空闲保活耐力测试、单设备连接抓拍及出口一致性核验。",
+      "description": "一站式网络诊断与压测工具，集成 NAT 类型探测、内网吞吐测速、多路空闲保活耐力测试、单设备连接抓拍及宽带出口连通性核验。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {
@@ -370,7 +356,7 @@
       "sha256": "441565059c439ce16f1136e4bddb7133998b0d53edacfd7ae531e4c3d1757fef",
       "size_bytes": 3684844,
       "license": "MIT",
-      "description": "实时巡检 OpenAI、Anthropic、Gemini 等多模型 API 连通性与响应延迟，密钥本地加密存储，异常一目了然。",
+      "description": "实时巡检多厂商主流大模型 API 连通性与响应延迟，密钥本地加密存储，异常一目了然。",
       "homepage": "https://github.com/getcairnos/apps"
     },
     {

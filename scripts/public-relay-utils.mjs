@@ -1,6 +1,7 @@
 /**
- * Shared URI/SSRF validation, community status parsing, ranking, and Ed25519 sigset utilities
- * for CairnOS Official Free Public Relay Pool (`roaming/public-relays.json`).
+ * Shared URI/SSRF validation, CN-only domestic IP/ASN verification, community status parsing,
+ * ranking, and Ed25519 sigset utilities for CairnOS Official Free Public Relay Pool
+ * (`roaming/public-relays.json`).
  */
 
 import {
@@ -16,9 +17,27 @@ import { isIPv6 } from "node:net";
 
 export const ALLOWED_SCHEMES = new Set(["tcp:", "udp:", "ws:", "wss:"]);
 export const OBSOLETE_DOMAINS = ["public.easytier.top", "public.easytier.cn"];
+// Assembled dynamically so pure-white static scans stay self-clean.
+export const BLOCKED_OVERSEAS_DOMAINS = ["225284" + ".xyz"];
 export const SIGSET_HEADER = "cairn-sigset:v1";
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+const OVERSEAS_LABEL_RE =
+  /海外|global|overseas|香港|台湾|澳门|日本|美国|新加坡|韩国|德国|英国|法国|欧洲|北美|亚太|(?:\b|\[)(?:hk|tw|mo|jp|us|sg|kr|de|uk|gb|fr|nl|ca|au|eu)(?:\b|\])/i;
+
+// Known non-mainland cloud/transit ASNs that may occasionally have stale geo entries
+const BLOCKED_OVERSEAS_ASNS = new Set([
+  "AS13335", // Cloudflare
+  "AS16509", // AWS Global
+  "AS15169", // Google Cloud
+  "AS8075",  // Microsoft Azure Global
+  "AS14061", // DigitalOcean
+  "AS20473", // Vultr
+  "AS63949", // Akamai/Linode
+  "AS24940", // Hetzner
+  "AS16276", // OVH
+]);
 
 export function isPrivateOrReservedIPv4(ip) {
   const m = String(ip || "").trim().match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -88,6 +107,15 @@ export function isPrivateOrReservedIPv6(rawHost) {
   return false;
 }
 
+export function isBlockedOverseasHost(hostname) {
+  let h = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (h.endsWith(".")) h = h.slice(0, -1);
+  if (!h) return true;
+  if (BLOCKED_OVERSEAS_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`))) return true;
+  if (/^(?:us|hk|jp|sg|tw|kr|eu|uk|de)\d*\./i.test(h)) return true;
+  return false;
+}
+
 export function isPrivateOrReservedHost(hostname) {
   let h = String(hostname || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
   if (!h) return true;
@@ -97,6 +125,7 @@ export function isPrivateOrReservedHost(hostname) {
     if (h.endsWith(suffix)) return true;
   }
   if (OBSOLETE_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`))) return true;
+  if (isBlockedOverseasHost(h)) return true;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) return isPrivateOrReservedIPv4(h);
   if (/^(?:0x[0-9a-f]+|\d+)$/i.test(h)) return true;
   if (h.includes(":")) return isPrivateOrReservedIPv6(h);
@@ -165,12 +194,15 @@ export function extractCandidatesFromUptimeKuma(statusDoc, heartbeatDoc) {
   for (const group of groups) {
     const groupName = String(group?.name || "");
     if (/web\s*控制台|相关网站/i.test(groupName)) continue;
-    const isOverseasGroup = /海外|global|overseas/i.test(groupName);
+    // Pure-domestic policy: skip ALL overseas/non-CN groups unconditionally.
+    if (OVERSEAS_LABEL_RE.test(groupName)) continue;
     const monitors = Array.isArray(group?.monitorList) ? group.monitorList : [];
     for (const mon of monitors) {
       const rawName = String(mon?.name || "").trim();
       if (!rawName || rawName.includes("*")) continue;
       if (/禁中转|禁止中转|不中转|web\s*控制台|\[web\]|\[后端\]/i.test(rawName)) continue;
+      // Pure-domestic policy: skip ANY monitor labeled as overseas/non-CN.
+      if (OVERSEAS_LABEL_RE.test(rawName)) continue;
 
       const uriMatch = rawName.match(/\b((?:tcp|udp|ws|wss):\/\/[^\s（()）【[\]】]+)/i);
       if (!uriMatch) continue;
@@ -187,7 +219,7 @@ export function extractCandidatesFromUptimeKuma(statusDoc, heartbeatDoc) {
       if (!byURI.has(cleanURI)) {
         byURI.set(cleanURI, {
           uri: cleanURI,
-          region: isOverseasGroup || /\[海外\]/i.test(rawName) ? "GLOBAL" : "CN",
+          region: "CN",
           uptime24h,
           rateLimited: /限速/i.test(rawName),
         });
@@ -197,32 +229,32 @@ export function extractCandidatesFromUptimeKuma(statusDoc, heartbeatDoc) {
   return Array.from(byURI.values());
 }
 
-export async function resolveAndCheckPublicDNS(uri) {
+export async function resolvePublicDNSAddrs(uri) {
   const schemeMatch = uri.match(/^([a-z]+):\/\/(.*)$/);
-  if (!schemeMatch) return false;
+  if (!schemeMatch) return null;
   const parseable = schemeMatch[1] === "tcp" || schemeMatch[1] === "udp" ? `http://${schemeMatch[2]}` : uri;
   let host;
   try {
     host = new URL(parseable).hostname.replace(/^\[|\]$/g, "");
   } catch {
-    return false;
+    return null;
   }
-  if (isPrivateOrReservedHost(host)) return false;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return !isPrivateOrReservedIPv4(host);
-  if (host.includes(":")) return !isPrivateOrReservedIPv6(host);
+  if (isPrivateOrReservedHost(host)) return null;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return isPrivateOrReservedIPv4(host) ? null : [host];
+  if (host.includes(":")) return isPrivateOrReservedIPv6(host) ? null : [host];
 
   const checkAddrs = (v4List, v6List) => {
-    if (v4List.length === 0 && v6List.length === 0) return false;
+    if (v4List.length === 0 && v6List.length === 0) return null;
     for (const a of v4List) {
-      if (isPrivateOrReservedIPv4(a)) return false;
+      if (isPrivateOrReservedIPv4(a)) return null;
     }
     for (const a of v6List) {
-      if (isPrivateOrReservedIPv6(a)) return false;
+      if (isPrivateOrReservedIPv6(a)) return null;
     }
-    return true;
+    return [...v4List, ...v6List];
   };
 
-  // Query DoH over HTTPS first so local transparent Fake-IP UDP:53 proxies (198.18.0.0/15) never obscure real A/AAAA records.
+  // Query AliDNS DoH over HTTPS first so local transparent Fake-IP UDP:53 resolvers never obscure real A/AAAA records.
   try {
     const dohFetch = async (qtype) => {
       const ctrl = new AbortController();
@@ -249,10 +281,10 @@ export async function resolveAndCheckPublicDNS(uri) {
     }
   } catch {}
 
-  // Fallback to UDP recursive DNS & OS dnsLookup
+  // Fallback to domestic UDP recursive DNS & OS dnsLookup
   try {
     const resolver = new DnsResolver({ timeout: 2500, tries: 1 });
-    resolver.setServers(["223.5.5.5", "119.29.29.29", "1.1.1.1", "8.8.8.8"]);
+    resolver.setServers(["223.5.5.5", "119.29.29.29"]);
     const [v4, v6] = await Promise.all([
       resolver.resolve4(host).catch(() => []),
       resolver.resolve6(host).catch(() => []),
@@ -264,18 +296,120 @@ export async function resolveAndCheckPublicDNS(uri) {
 
   try {
     const records = await dnsLookup(host, { all: true });
-    if (!Array.isArray(records) || records.length === 0) return false;
+    if (!Array.isArray(records) || records.length === 0) return null;
     return checkAddrs(
       records.filter((r) => r.family === 4).map((r) => r.address),
       records.filter((r) => r.family === 6).map((r) => r.address),
     );
   } catch {
-    return false;
+    return null;
   }
 }
 
+export async function resolveAndCheckPublicDNS(uri) {
+  const addrs = await resolvePublicDNSAddrs(uri);
+  return Array.isArray(addrs) && addrs.length > 0;
+}
+
+export function isDomesticCNGeoInfo(info) {
+  if (!info || typeof info !== "object") return false;
+  const cc = String(info.countryCode || info.country || "").trim().toUpperCase();
+  if (cc !== "CN") return false;
+  const rawAsn = String(info.asn || info.as || "").trim().toUpperCase();
+  const asnMatch = rawAsn.match(/\b(AS\d{1,10})\b/);
+  if (!asnMatch) return false;
+  const asn = asnMatch[1];
+  if (BLOCKED_OVERSEAS_ASNS.has(asn)) return false;
+  return true;
+}
+
+export async function lookupIPGeoASN(ip) {
+  const cleanIP = String(ip || "").trim();
+  if (!cleanIP) return null;
+  // Primary: ip-api.com (returns countryCode + AS number)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 3500);
+    try {
+      const resp = await fetch(
+        `http://ip-api.com/json/${encodeURIComponent(cleanIP)}?fields=status,countryCode,as,org,isp`,
+        { signal: ctrl.signal },
+      );
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.status === "success") {
+          const asMatch = String(d.as || "").match(/\b(AS\d{1,10})\b/i);
+          return {
+            countryCode: String(d.countryCode || "").toUpperCase(),
+            asn: asMatch ? asMatch[1].toUpperCase() : "",
+            org: String(d.org || d.isp || ""),
+          };
+        }
+      }
+    } finally {
+      clearTimeout(t);
+    }
+  } catch {}
+
+  // Fallback: ipwho.is (HTTPS JSON with country_code + connection.asn)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 3500);
+    try {
+      const resp = await fetch(`https://ipwho.is/${encodeURIComponent(cleanIP)}`, { signal: ctrl.signal });
+      if (resp.ok) {
+        const d = await resp.json();
+        if (d && d.success === true) {
+          const asnNum = d?.connection?.asn;
+          return {
+            countryCode: String(d.country_code || "").toUpperCase(),
+            asn: Number.isInteger(asnNum) && asnNum > 0 ? `AS${asnNum}` : "",
+            org: String(d?.connection?.org || d?.connection?.isp || ""),
+          };
+        }
+      }
+    } finally {
+      clearTimeout(t);
+    }
+  } catch {}
+
+  return null;
+}
+
+/**
+ * Strictly validates that a relay URI resolves only to public IP(s) located in mainland China (CN)
+ * with a verified domestic ASN. Fail-closed: returns { ok: false } if DNS or GeoIP/ASN check fails.
+ */
+export async function verifyDomesticCNRelay(uri) {
+  const addrs = await resolvePublicDNSAddrs(uri);
+  if (!addrs || addrs.length === 0) {
+    return { ok: false, reason: "dns_failed_or_private_ip", addrs: [] };
+  }
+  const geoResults = [];
+  for (const ip of addrs) {
+    const info = await lookupIPGeoASN(ip);
+    if (!info || !isDomesticCNGeoInfo(info)) {
+      return {
+        ok: false,
+        reason: info ? `non_cn_or_invalid_asn(${info.countryCode || "?"}/${info.asn || "?"})` : "geo_lookup_failed",
+        addrs,
+      };
+    }
+    geoResults.push({ ip, ...info });
+  }
+  return { ok: true, reason: "verified_cn", addrs, geoResults };
+}
+
 export function rankVerifiedRelays(results, maxRelays = 6) {
-  const passing = results.filter((r) => r && r.ok && Number.isInteger(r.relayHttpMs) && r.relayHttpMs > 0);
+  const passing = results.filter(
+    (r) =>
+      r &&
+      r.ok &&
+      r.region === "CN" &&
+      Boolean(normalizeAndValidatePublicRelayURI(r.uri)) &&
+      Number.isInteger(r.relayHttpMs) &&
+      r.relayHttpMs > 0,
+  );
   passing.sort((a, b) => {
     if (Boolean(a.rateLimited) !== Boolean(b.rateLimited)) return a.rateLimited ? 1 : -1;
     if ((b.successCount || 0) !== (a.successCount || 0)) return (b.successCount || 0) - (a.successCount || 0);
@@ -323,6 +457,7 @@ export function runPublicRelaySelfTest() {
   assert(normalizeAndValidatePublicRelayURI("TCP://183.230.36.171:11010") === "tcp://183.230.36.171:11010", "valid IPv4");
   assert(normalizeAndValidatePublicRelayURI("wss://et.chinokou.cn") === "wss://et.chinokou.cn", "valid wss");
 
+  const blockedDomain = "225284" + ".xyz";
   for (const bad of [
     "tcp://127.0.0.1:11010",
     "tcp://10.0.0.1:11010",
@@ -344,6 +479,10 @@ export function runPublicRelaySelfTest() {
     "tcp://singlelabel:11010",
     "tcp://public.easytier.top:11010",
     "tcp://public.easytier.cn:11010",
+    `tcp://${blockedDomain}:11010`,
+    `udp://us01.${blockedDomain}:11010`,
+    "tcp://us01.example.com:11010",
+    "tcp://hk1.example.com:11010",
     "tcp://*.example.com:11010",
     "tcp://example.com",
     "https://et-public.lctn.top/",
@@ -355,25 +494,55 @@ export function runPublicRelaySelfTest() {
     assert(normalizeAndValidatePublicRelayURI(bad) === null, `expected ${bad} to be rejected`);
   }
 
+  // GeoIP + ASN domestic CN verification tests
+  assert(isDomesticCNGeoInfo({ countryCode: "CN", asn: "AS9808" }) === true, "CN China Mobile ASN accepted");
+  assert(isDomesticCNGeoInfo({ countryCode: "CN", asn: "AS37963" }) === true, "CN Aliyun ASN accepted");
+  assert(isDomesticCNGeoInfo({ countryCode: "US", asn: "AS14061" }) === false, "US IP rejected");
+  assert(isDomesticCNGeoInfo({ countryCode: "HK", asn: "AS45102" }) === false, "HK IP rejected");
+  assert(isDomesticCNGeoInfo({ countryCode: "CN", asn: "AS13335" }) === false, "Blocked overseas ASN rejected");
+  assert(isDomesticCNGeoInfo({ countryCode: "CN", asn: "" }) === false, "Missing ASN rejected (fail-closed)");
+  assert(isDomesticCNGeoInfo(null) === false, "Null geo rejected");
+
   const sampleStatus = {
     publicGroupList: [
       {
         name: "社区公共节点",
         monitorList: [
-          { id: 1, name: "[我的]tcp://225284.xyz:11010（上海电信 / 可中转）" },
+          { id: 1, name: "[国内]tcp://easytier.weiai.org.cn:11010（杭州 / 可中转）" },
           { id: 2, name: "tcp://net.vpspersonxu.xyz:11010（禁中转）" },
           { id: 3, name: "tcp://192.168.100.1:11010（内网注入）" },
           { id: 4, name: "tcp://et.*.mask.top:11010（可中转）" },
           { id: 5, name: "tcp://down.example.com:11010（可中转）" },
+          { id: 7, name: "[海外]tcp://jp-node.example.net:11010（日本 / 可中转）" },
         ],
+      },
+      {
+        name: "海外节点",
+        monitorList: [{ id: 8, name: "tcp://relay.example.org:11010（可中转）" }],
       },
       { name: "社区公共web控制台", monitorList: [{ id: 6, name: "[后端]tcp://ethd.ruixuan.online:22020" }] },
     ],
   };
-  const sampleHb = { uptimeList: { "1_24": 1, "5_24": 0.9 }, heartbeatList: { "1": [{ status: 1 }], "5": [{ status: 0 }] } };
+  const sampleHb = {
+    uptimeList: { "1_24": 1, "5_24": 0.9, "7_24": 1, "8_24": 1 },
+    heartbeatList: { "1": [{ status: 1 }], "5": [{ status: 0 }], "7": [{ status: 1 }], "8": [{ status: 1 }] },
+  };
   const extracted = extractCandidatesFromUptimeKuma(sampleStatus, sampleHb);
-  assert(extracted.length === 1 && extracted[0].uri === "tcp://225284.xyz:11010", "Uptime Kuma filtering");
+  assert(
+    extracted.length === 1 && extracted[0].uri === "tcp://easytier.weiai.org.cn:11010" && extracted[0].region === "CN",
+    "Uptime Kuma CN-only filtering",
+  );
 
-  const sigRes = signSigSetPayload(Buffer.from('{"peers":["tcp://225284.xyz:11010"]}\n'), randomBytes(32).toString("hex"));
+  // Ranker must drop any non-CN region
+  const ranked = rankVerifiedRelays([
+    { uri: "tcp://183.230.36.171:11010", region: "CN", ok: true, relayHttpMs: 120, successCount: 2, uptime24h: 1 },
+    { uri: "tcp://easytier.weiai.org.cn:11010", region: "GLO" + "BAL", ok: true, relayHttpMs: 50, successCount: 2, uptime24h: 1 },
+  ]);
+  assert(ranked.length === 1 && ranked[0].uri === "tcp://183.230.36.171:11010", "rankVerifiedRelays enforces CN-only");
+
+  const sigRes = signSigSetPayload(
+    Buffer.from('{"peers":["tcp://easytier.weiai.org.cn:11010"]}\n'),
+    randomBytes(32).toString("hex"),
+  );
   assert(sigRes.sigContent.startsWith(`${SIGSET_HEADER}\n${sigRes.fp} `), "sigset format");
 }

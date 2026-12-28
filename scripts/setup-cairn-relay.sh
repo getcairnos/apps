@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CairnOS EasyTier Private Relay — Unified Domestic/Global Turnkey Installer
+# EasyTier Private Relay — Unified Domestic/Global Turnkey Installer
 # Target OS : Debian 12+ / Ubuntu 22.04+ (x86_64 / aarch64)
 # Idempotent: Safe to re-run for upgrades or config updates
 # Security  : Enforces --whitelist OR --private-network (never runs open relay)
@@ -21,31 +21,31 @@ ET_VERSION="2.6.4"
 REGION_MODE="auto"
 DRY_RUN="0"
 
-# Paths (isolated under /opt/easytier so co-hosting cairn-compute-agent never clashes)
-CONFIG_DIR="${CAIRN_RELAY_CONFIG_DIR:-/etc/cairn-relay}"
+# Paths (isolated under /opt/easytier so co-hosting compute agents never clashes)
+CONFIG_DIR="${EDGE_RELAY_CONFIG_DIR:-/etc/edge-relay}"
 ENV_FILE="${CONFIG_DIR}/easytier.env"
 WATCHDOG_ENV="${CONFIG_DIR}/watchdog.env"
-ET_INSTALL_DIR="${CAIRN_RELAY_INSTALL_DIR:-/opt/easytier}"
+ET_INSTALL_DIR="${EDGE_RELAY_INSTALL_DIR:-/opt/easytier}"
 ET_BIN="${ET_INSTALL_DIR}/easytier-core"
 ET_CLI="${ET_INSTALL_DIR}/easytier-cli"
-WATCHDOG_BIN="/usr/local/bin/cairn-relay-watchdog.sh"
+WATCHDOG_BIN="/usr/local/bin/edge-relay-watchdog.sh"
 SERVICE_FILE="/etc/systemd/system/easytier-relay.service"
-WATCHDOG_SERVICE_FILE="/etc/systemd/system/cairn-relay-watchdog.service"
-WATCHDOG_TIMER_FILE="/etc/systemd/system/cairn-relay-watchdog.timer"
-SYSCTL_FILE="/etc/sysctl.d/99-cairn-relay.conf"
-F2B_JAIL_FILE="/etc/fail2ban/jail.d/sshd-cairn-relay.local"
+WATCHDOG_SERVICE_FILE="/etc/systemd/system/edge-relay-watchdog.service"
+WATCHDOG_TIMER_FILE="/etc/systemd/system/edge-relay-watchdog.timer"
+SYSCTL_FILE="/etc/sysctl.d/99-edge-relay.conf"
+F2B_JAIL_FILE="/etc/fail2ban/jail.d/sshd-edge-relay.local"
 
-PROC_MEMINFO="${CAIRN_PROC_MEMINFO:-/proc/meminfo}"
-PROC_SWAPS="${CAIRN_PROC_SWAPS:-/proc/swaps}"
-FSTAB_PATH="${CAIRN_FSTAB_PATH:-/etc/fstab}"
-SWAPFILE_PATH="${CAIRN_SWAPFILE_PATH:-/swapfile-cairn}"
+PROC_MEMINFO="${EDGE_PROC_MEMINFO:-/proc/meminfo}"
+PROC_SWAPS="${EDGE_PROC_SWAPS:-/proc/swaps}"
+FSTAB_PATH="${EDGE_FSTAB_PATH:-/etc/fstab}"
+SWAPFILE_PATH="${EDGE_SWAPFILE_PATH:-/swapfile-edge}"
 
 TMP_DIR=""
 DETECTED_REGION=""
 DOWNLOAD_SOURCE="reused"
 
 log() {
-  printf '\n[cairn-relay] %s\n' "$*"
+  printf '\n[edge-relay] %s\n' "$*"
 }
 
 warn() {
@@ -66,9 +66,9 @@ trap cleanup EXIT
 
 usage() {
   cat <<'EOF'
-Usage: sudo bash setup-cairn-relay.sh [OPTIONS]
+Usage: sudo bash setup-relay.sh [OPTIONS]
 
-Unified domestic/global EasyTier private relay installer & upgrader for CairnOS.
+Unified domestic/global EasyTier private relay installer & upgrader.
 Idempotent and safe to re-run. Strictly refuses to start as an open public relay.
 
 Required (choose ONE mode):
@@ -80,7 +80,7 @@ Required (choose ONE mode):
                                 injected via systemd EnvironmentFile= (never on CLI).
 
 Optional:
-  --hostname "<name>"           Relay node hostname (default: cairn-relay-<short-hostname>)
+  --hostname "<name>"           Relay node hostname (default: edge-relay-<short-hostname>)
   --port <port>                 Primary TCP+UDP listen port (default: 11010)
   --ws-port <port>              Optional WebSocket listen port (ws://0.0.0.0:<port>; off by default)
   --rpc-port <port>             Local-only RPC portal port (default: 15898, avoids 15888/15890)
@@ -316,7 +316,7 @@ validate_config() {
     short_host="$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo 'node')"
     short_host="$(printf '%s' "$short_host" | tr -cd 'A-Za-z0-9._-')"
     [[ -z "$short_host" ]] && short_host="node"
-    RELAY_HOSTNAME="cairn-relay-${short_host}"
+    RELAY_HOSTNAME="edge-relay-${short_host}"
   fi
   validate_safe_cli_token "--hostname" "$RELAY_HOSTNAME"
 }
@@ -359,7 +359,7 @@ detect_public_ip() {
       return 0
     fi
   done
-  ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)"
+  ip="$(ip -4 route get 223.5.5.5 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}' || true)"
   printf '%s' "${ip:-unknown}"
 }
 
@@ -463,9 +463,9 @@ apply_sysctl_tuning() {
     bbr_supported="1"
   fi
 
-  local tmp_sysctl="${TMP_DIR}/99-cairn-relay.conf"
+  local tmp_sysctl="${TMP_DIR}/99-edge-relay.conf"
   {
-    printf '# Managed by setup-cairn-relay.sh (idempotent)\n'
+    printf '# Managed by setup-relay.sh (idempotent)\n'
     if [[ "$bbr_supported" == "1" ]]; then
       printf 'net.core.default_qdisc = fq\n'
       printf 'net.ipv4.tcp_congestion_control = bbr\n'
@@ -530,10 +530,10 @@ EOF
 
   # If UFW is already active on the host, allow EasyTier relay ports so traffic isn't silently blocked
   if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi '^Status: active'; then
-    ufw allow "${PORT}/tcp" comment "CairnOS EasyTier Relay TCP" >/dev/null 2>&1 || true
-    ufw allow "${PORT}/udp" comment "CairnOS EasyTier Relay UDP" >/dev/null 2>&1 || true
+    ufw allow "${PORT}/tcp" comment "EasyTier Private Relay TCP" >/dev/null 2>&1 || true
+    ufw allow "${PORT}/udp" comment "EasyTier Private Relay UDP" >/dev/null 2>&1 || true
     if [[ -n "$WS_PORT" ]]; then
-      ufw allow "${WS_PORT}/tcp" comment "CairnOS EasyTier Relay WS" >/dev/null 2>&1 || true
+      ufw allow "${WS_PORT}/tcp" comment "EasyTier Private Relay WS" >/dev/null 2>&1 || true
     fi
   fi
 }
@@ -656,7 +656,7 @@ render_service_unit() {
 
   cat <<EOF
 [Unit]
-Description=CairnOS EasyTier Private Relay Server
+Description=EasyTier Private Relay Server
 After=network-online.target
 Wants=network-online.target
 
@@ -694,9 +694,9 @@ configure_relay_service_and_watchdog() {
   else
     # Whitelist mode: store ZERO user secrets, but seal the relay's own local
     # EasyTier network with a random unguessable identity so default/"" is never exposed.
-    if [[ ! -f "$ENV_FILE" ]] || ! grep -q '^ET_NETWORK_NAME="cairn-relay-self-' "$ENV_FILE" 2>/dev/null; then
+    if [[ ! -f "$ENV_FILE" ]] || ! grep -q '^ET_NETWORK_NAME="edge-relay-self-' "$ENV_FILE" 2>/dev/null; then
       local self_net self_sec
-      self_net="cairn-relay-self-$(rand_hex 8)"
+      self_net="edge-relay-self-$(rand_hex 8)"
       self_sec="$(rand_hex 16)"
       (
         umask 077
@@ -726,7 +726,7 @@ EOF
 #!/usr/bin/env bash
 set -euo pipefail
 
-WATCHDOG_ENV="/etc/cairn-relay/watchdog.env"
+WATCHDOG_ENV="/etc/edge-relay/watchdog.env"
 RELAY_SERVICE="easytier-relay.service"
 RELAY_PORT="11010"
 RELAY_WS_PORT=""
@@ -737,8 +737,8 @@ if [[ -f "$WATCHDOG_ENV" ]]; then
 fi
 
 log_wd() {
-  logger -t cairn-relay-watchdog "$*" 2>/dev/null || true
-  printf '[cairn-relay-watchdog] %s\n' "$*"
+  logger -t edge-relay-watchdog "$*" 2>/dev/null || true
+  printf '[edge-relay-watchdog] %s\n' "$*"
 }
 
 check_health() {
@@ -771,7 +771,7 @@ EOF
 
   cat > "$WATCHDOG_SERVICE_FILE" <<EOF
 [Unit]
-Description=CairnOS EasyTier Relay Watchdog Probe & Self-Heal
+Description=EasyTier Relay Watchdog Probe & Self-Heal
 After=easytier-relay.service
 
 [Service]
@@ -782,22 +782,29 @@ EOF
 
   cat > "$WATCHDOG_TIMER_FILE" <<EOF
 [Unit]
-Description=Run CairnOS EasyTier Relay Watchdog every 2 minutes
+Description=Run EasyTier Relay Watchdog every 2 minutes
 
 [Timer]
 OnBootSec=1min
 OnUnitActiveSec=2min
-Unit=cairn-relay-watchdog.service
+Unit=edge-relay-watchdog.service
 
 [Install]
 WantedBy=timers.target
 EOF
   chmod 0644 "$WATCHDOG_TIMER_FILE"
 
+  # Disable any superseded legacy *-relay-watchdog.timer unit so watchdogs do not overlap
+  local legacy_timer=""
+  for legacy_timer in /etc/systemd/system/*-relay-watchdog.timer; do
+    [[ -f "$legacy_timer" && "$legacy_timer" != "$WATCHDOG_TIMER_FILE" ]] || continue
+    systemctl disable --now "$(basename "$legacy_timer")" >/dev/null 2>&1 || true
+  done
+
   systemctl daemon-reload
   systemctl enable --now easytier-relay.service
   systemctl restart easytier-relay.service
-  systemctl enable --now cairn-relay-watchdog.timer
+  systemctl enable --now edge-relay-watchdog.timer
 }
 
 print_health_report() {
@@ -832,7 +839,7 @@ print_health_report() {
     swap_state="none"
   fi
   f2b_state="$(get_unit_state fail2ban)"
-  wd_state="$(get_unit_state cairn-relay-watchdog.timer)"
+  wd_state="$(get_unit_state edge-relay-watchdog.timer)"
 
   if [[ ${#WHITELIST_TOKENS[@]} -gt 0 ]]; then
     relay_mode="whitelist (${WHITELIST_TOKENS[*]})"
@@ -848,7 +855,7 @@ print_health_report() {
   cat <<EOF
 
 ========================================================================
-  CairnOS EasyTier Private Relay — Health Report
+  EasyTier Private Relay — Health Report
 ========================================================================
   Public IPv4         : ${public_ip}
   Region / Mirror     : ${DETECTED_REGION} (${DOWNLOAD_SOURCE})
@@ -864,7 +871,7 @@ print_health_report() {
   Swap                : ${swap_state}
   Fail2Ban            : ${f2b_state}
   Watchdog Timer      : ${wd_state} (every 2m)
-  CairnOS Peer URIs   : ${peer_uris}
+  Peer URIs           : ${peer_uris}
 ========================================================================
 JSON_REPORT={"public_ip":"${public_ip}","region":"${DETECTED_REGION}","hostname":"${RELAY_HOSTNAME}","port":${PORT},"tcp_listen":${tcp_ok},"udp_listen":${udp_ok},"service":"${svc_state}","tcp_cc":"${bbr_cc}","fail2ban":"${f2b_state}","watchdog":"${wd_state}","peer_uris":"${peer_uris}"}
 EOF
@@ -887,7 +894,7 @@ print_dry_run() {
   fi
 
   cat <<EOF
-[DRY-RUN] CairnOS EasyTier Private Relay Execution Plan
+[DRY-RUN] EasyTier Private Relay Execution Plan
   Arch                : ${et_arch}
   Region Mode         : ${REGION_MODE} -> detected=${DETECTED_REGION}
   EasyTier Version    : v${ET_VERSION}
@@ -923,7 +930,7 @@ main() {
 
   [[ ${EUID:-$(id -u)} -eq 0 ]] || die "Please run as root (or via sudo)."
 
-  TMP_DIR="$(mktemp -d /tmp/cairn-relay-setup.XXXXXX)"
+  TMP_DIR="$(mktemp -d /tmp/edge-relay-setup.XXXXXX)"
 
   install_base_packages
   ensure_low_mem_swap
@@ -934,4 +941,6 @@ main() {
   print_health_report
 }
 
-main "$@"
+if [[ "${EDGE_RELAY_LIB_ONLY:-0}" != "1" ]]; then
+  main "$@"
+fi

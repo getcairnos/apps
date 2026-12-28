@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CairnOS Alibaba Cloud CloudShell 1-Line Orchestrator (ali.sh)
-# Automates SWAS instance discovery, idempotent firewall rules, remote setup.sh
-# execution via RunCommand, and polling + Base64 decoding of JSON_REPORT.
-# Usage : ali.sh [--mode <relay|egress|all|check|compute>] [NET_NAME] [REGION] [INSTANCE_ID] [--cmd-file <PATH>] [--dry-run]
+# Alibaba Cloud CloudShell 1-Line Orchestrator (ali.sh)
+# Automates domestic SWAS instance discovery, idempotent firewall rules (11010),
+# remote setup.sh execution via RunCommand, and polling + Base64 decoding of JSON_REPORT.
+# Usage : ali.sh [--mode <relay|check|compute>] [NET_NAME] [REGION] [INSTANCE_ID] [--cmd-file <PATH>] [--dry-run]
 # ==============================================================================
 unset ALIBABA_CLOUD_CLI_AI_MODE
 set +H
 set -euo pipefail
 
-COS_SETUP_URL="https://cairn-test-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh"
-GH_SETUP_URL="https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh"
+COS_SETUP_URL="${EDGE_COS_SETUP_URL:-https://cairnos-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh}"
+R2_SETUP_URL="${EDGE_R2_SETUP_URL:-https://dl.cairnos.net/setup.sh}"
+GH_SETUP_URL="${EDGE_GH_SETUP_URL:-https://raw.githubusercontent.com/getcairnos/apps/main/scripts/setup.sh}"
 DEFAULT_REGIONS=(
   "cn-shenzhen"
   "cn-guangzhou"
   "cn-hangzhou"
   "cn-shanghai"
   "cn-beijing"
-  "cn-hongkong"
-  "ap-southeast-1"
 )
 
 MODE=""
@@ -40,21 +39,19 @@ info() {
 
 usage() {
   cat <<'EOF'
-Usage: ali.sh [--dry-run] [--mode] <relay|egress|all|check|compute> [NET_NAME] [REGION] [INSTANCE_ID] [--cmd-file <PATH>]
+Usage: ali.sh [--dry-run] [--mode] <relay|check|compute> [NET_NAME] [REGION] [INSTANCE_ID] [--cmd-file <PATH>]
 
-Alibaba Cloud CloudShell 1-line deterministic orchestrator for CairnOS.
+Alibaba Cloud CloudShell 1-line deterministic orchestrator for domestic private relay & compute setup.
 
 Modes:
   relay         Deploy Private EasyTier Relay (requires NET_NAME)
-  egress        Deploy Docker-free HTTPS/TLS Egress Gateway
-  all           Deploy Relay + Egress on the same host (requires NET_NAME)
   check         Read-only health check via remote setup.sh --check
   compute       Execute router-copied 1-line compute join command safely (no echo/plaintext logs)
 
 Options:
-  --mode <M>          Explicit mode (relay|egress|all|check|compute)
+  --mode <M>          Explicit mode (relay|check|compute)
   --cmd-file <PATH>   File containing router-copied compute join command (for --mode compute)
-  --region <REGION>   Explicit Alibaba Cloud region (default: auto-scan 7 common regions)
+  --region <REGION>   Explicit Alibaba Cloud domestic region (default: auto-scan 5 domestic regions)
   --instance-id <ID>  Explicit SWAS InstanceId (optional; required if multiple instances exist)
   --dry-run           Validate arguments and print execution plan without calling aliyun API
   -h, --help          Show this help message
@@ -193,16 +190,16 @@ parse_args() {
   else
     if [[ "${#pos[@]}" -lt 1 ]]; then
       usage >&2
-      die "Missing required argument: MODE (relay|egress|all|check|compute)"
+      die "Missing required argument: MODE (relay|check|compute)"
     fi
     MODE="${pos[0]}"
     idx_offset=1
   fi
 
   case "$MODE" in
-    relay|egress|all|check|compute) ;;
+    relay|check|compute) ;;
     *)
-      die "Invalid MODE: '${MODE}' (expected relay, egress, all, check, or compute)"
+      die "Invalid MODE: '${MODE}' (expected relay, check, or compute)"
       ;;
   esac
 
@@ -216,20 +213,6 @@ parse_args() {
       REGION="$p1"
       INSTANCE_ID="${p2:-}"
     else
-      REGION="${p2:-auto}"
-      INSTANCE_ID="${p3:-}"
-    fi
-  elif [[ "$MODE" == "egress" ]]; then
-    if [[ -z "$p1" || "$p1" == "-" ]]; then
-      NET_NAME=""
-      REGION="${p2:-auto}"
-      INSTANCE_ID="${p3:-}"
-    elif [[ "$p1" == "auto" || "$p1" =~ ^(cn|ap|us|eu|me)-[a-z0-9-]+$ ]]; then
-      NET_NAME=""
-      REGION="$p1"
-      INSTANCE_ID="${p2:-}"
-    else
-      NET_NAME=""
       REGION="${p2:-auto}"
       INSTANCE_ID="${p3:-}"
     fi
@@ -255,7 +238,7 @@ redact_output_text() {
     -e 's/(--(mesh-secret|pair-code|token)[[:space:]=]+)"[^"]*"/\1"****"/g' \
     -e "s/(--(mesh-secret|pair-code|token)[[:space:]=]+)'[^']*'/\1'****'/g" \
     -e 's/(--(mesh-secret|pair-code|token)[[:space:]=]+)[^[:space:]"'\'']+/\1****/g' \
-    -e 's/(cairntransit:\/\/)[^[:space:]"'\'']+/\1****/g' \
+    -e 's/(https?:\/\/[^[:space:]"'\''/@]+:)[^[:space:]"'\''/@]+(@)/\1****\2/g' \
     -e 's/(ET_NETWORK_SECRET=)"[^"]*"/\1"****"/g' \
     -e "s/(ET_NETWORK_SECRET=)'[^']*'/\1'****'/g" \
     -e 's/(ET_NETWORK_SECRET=)[^[:space:]]+/\1****/g' \
@@ -287,7 +270,7 @@ read_compute_command_secret() {
     [[ -r "$CMD_FILE" ]] || die "Cannot read --cmd-file: ${CMD_FILE}"
     cmd_text="$(tr -d '\r' < "$CMD_FILE" | sed '/^[[:space:]]*$/d')"
   elif [[ -t 0 ]]; then
-    printf '[ali] Paste CairnOS compute join command (input hidden, press Enter): ' >&2
+    printf '[ali] Paste compute join command (input hidden, press Enter): ' >&2
     _ALI_STTY_SAVED="$(stty -g 2>/dev/null || true)"
     trap 'restore_tty_echo; trap - RETURN INT TERM' RETURN
     trap 'restore_tty_echo; printf "\n" >&2; exit 130' INT
@@ -305,8 +288,8 @@ read_compute_command_secret() {
   if [[ -z "$cmd_text" ]]; then
     die "Compute join command is empty. Provide --cmd-file <PATH> or pipe/paste the command via stdin."
   fi
-  if ! printf '%s' "$cmd_text" | grep -Eq '(install-compute-agent\.sh|cairn-compute-agent)'; then
-    die "Input does not look like a CairnOS compute join command (expected install-compute-agent.sh or cairn-compute-agent)."
+  if ! printf '%s' "$cmd_text" | grep -Eq '(install-compute-agent\.sh|compute-agent)'; then
+    die "Input does not look like a compute join command (expected install-compute-agent.sh or compute-agent)."
   fi
   RAW_COMPUTE_CMD="$cmd_text"
   unset cmd_text
@@ -316,9 +299,9 @@ build_remote_cmd() {
   if [[ "$MODE" == "check" ]]; then
     cat <<EOF
 set -e
-S=/tmp/cairn-setup.sh
+S=/tmp/edge-setup.sh
 rm -f "\$S"
-curl -fsSL --connect-timeout 10 --max-time 30 '${COS_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 30 '${GH_SETUP_URL}' -o "\$S"
+curl -fsSL --connect-timeout 10 --max-time 30 '${COS_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 30 '${R2_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 30 '${GH_SETUP_URL}' -o "\$S"
 head -n 1 "\$S" | grep -q '^#!/' || { echo '[ERROR] Invalid setup.sh shebang' >&2; exit 1; }
 chmod 0700 "\$S"
 bash "\$S" --check
@@ -339,9 +322,9 @@ set +x
 set +H
 set -uo pipefail
 umask 077
-LOG=/tmp/cairn-compute-install.log
-T=\$(mktemp /tmp/cairn-compute-run.XXXXXX)
-R=\$(mktemp /tmp/cairn-compute-raw.XXXXXX)
+LOG=/tmp/edge-compute-install.log
+T=\$(mktemp /tmp/edge-compute-run.XXXXXX)
+R=\$(mktemp /tmp/edge-compute-raw.XXXXXX)
 trap 'rm -f "\$T" "\$R"' EXIT
 if command -v python3 >/dev/null 2>&1; then
   printf '%s' '${cmd_b64}' | python3 -c 'import sys,base64; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read().strip()))' > "\$T"
@@ -357,7 +340,7 @@ sed -E \
   -e 's/(--(mesh-secret|pair-code|token)[[:space:]=]+)"[^"]*"/\1"****"/g' \
   -e "s/(--(mesh-secret|pair-code|token)[[:space:]=]+)'[^']*'/\1'****'/g" \
   -e 's/(--(mesh-secret|pair-code|token)[[:space:]=]+)[^[:space:]"'"'"']+/\1****/g' \
-  -e 's/(cairntransit:\/\/)[^[:space:]"'"'"']+/\1****/g' \
+  -e 's/(https?:\/\/[^[:space:]"'"'"'/@]+:)[^[:space:]"'"'"'/@]+(@)/\1****\2/g' \
   -e 's/(ET_NETWORK_SECRET=)"[^"]*"/\1"****"/g' \
   -e "s/(ET_NETWORK_SECRET=)'[^']*'/\1'****'/g" \
   -e 's/(ET_NETWORK_SECRET=)[^[:space:]]+/\1****/g' \
@@ -374,15 +357,12 @@ EOF
     return 0
   fi
 
-  local setup_args="--mode ${MODE}"
-  if [[ "$MODE" == "relay" || "$MODE" == "all" ]]; then
-    setup_args="${setup_args} --whitelist '${NET_NAME}'"
-  fi
+  local setup_args="--mode relay --whitelist '${NET_NAME}'"
   cat <<EOF
 set -e
-S=/tmp/cairn-setup.sh
+S=/tmp/edge-setup.sh
 rm -f "\$S"
-curl -fsSL --connect-timeout 10 --max-time 45 '${COS_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 45 '${GH_SETUP_URL}' -o "\$S"
+curl -fsSL --connect-timeout 10 --max-time 45 '${COS_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 45 '${R2_SETUP_URL}' -o "\$S" || curl -fsSL --connect-timeout 10 --max-time 45 '${GH_SETUP_URL}' -o "\$S"
 head -n 1 "\$S" | grep -q '^#!/' || { echo '[ERROR] Invalid setup.sh shebang' >&2; exit 1; }
 chmod 0700 "\$S"
 bash "\$S" ${setup_args}
@@ -428,7 +408,6 @@ open_firewall_idempotent() {
     return 0
   fi
 
-  # Fallback check via ListFirewallRules to verify if port + protocol is already open
   local rules_json=""
   rules_json="$(aliyun swas-open ListFirewallRules \
     --region "$region" \
@@ -469,7 +448,6 @@ discover_instance() {
   local r=""
   local resp=""
   local lines=""
-  local line=""
   local iid=""
   local ip=""
   local st=""
@@ -517,14 +495,12 @@ EOF
 
 print_dry_run() {
   local fw_plan=""
-  local remote_desc="${COS_SETUP_URL} (fallback: ${GH_SETUP_URL})"
+  local remote_desc="${COS_SETUP_URL} (fallbacks: ${R2_SETUP_URL}, ${GH_SETUP_URL})"
   local poll_desc="every 5s, max 60 attempts (5 min)"
   case "$MODE" in
     relay)   fw_plan="TCP+UDP 11010" ;;
-    egress)  fw_plan="TCP 443" ;;
-    all)     fw_plan="TCP+UDP 11010, TCP 443" ;;
     check)   fw_plan="(none - read-only check)"; poll_desc="every 2s, max 30 attempts (60s)" ;;
-    compute) fw_plan="(none - outbound mesh)"; remote_desc="base64-sealed compute join command -> /tmp/cairn-compute-install.log (redacted)" ;;
+    compute) fw_plan="(none - outbound mesh)"; remote_desc="base64-sealed compute join command -> /tmp/edge-compute-install.log (redacted)" ;;
   esac
   cat <<EOF
 [ali.sh] DRY-RUN PLAN (no API calls made)
@@ -561,28 +537,25 @@ main() {
   TARGET_IP=""
   discover_instance
 
-  if [[ "$MODE" == "relay" || "$MODE" == "all" ]]; then
-    open_firewall_idempotent "$TARGET_REGION" "$TARGET_IID" "TCP+UDP" "11010" "CairnOS EasyTier Relay"
-  fi
-  if [[ "$MODE" == "egress" || "$MODE" == "all" ]]; then
-    open_firewall_idempotent "$TARGET_REGION" "$TARGET_IID" "TCP" "443" "CairnOS Egress Gateway"
+  if [[ "$MODE" == "relay" ]]; then
+    open_firewall_idempotent "$TARGET_REGION" "$TARGET_IID" "TCP+UDP" "11010" "EasyTier Private Relay"
   fi
 
   local remote_cmd=""
   remote_cmd="$(build_remote_cmd)"
   RAW_COMPUTE_CMD=""
 
-  local cmd_name="cairn-server-setup"
+  local cmd_name="edge-server-setup"
   local cmd_timeout="300"
   local poll_interval="5"
   local poll_max="60"
   if [[ "$MODE" == "check" ]]; then
-    cmd_name="cairn-server-check"
+    cmd_name="edge-server-check"
     cmd_timeout="60"
     poll_interval="2"
     poll_max="30"
   elif [[ "$MODE" == "compute" ]]; then
-    cmd_name="cairn-compute-join"
+    cmd_name="edge-compute-join"
     cmd_timeout="300"
   fi
 
@@ -661,6 +634,6 @@ main() {
   fi
 }
 
-if [[ "${CAIRN_ALI_LIB_ONLY:-0}" != "1" ]]; then
+if [[ "${EDGE_ALI_LIB_ONLY:-0}" != "1" ]]; then
   main "$@"
 fi

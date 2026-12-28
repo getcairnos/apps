@@ -1,24 +1,31 @@
 #!/usr/bin/env node
 /**
- * CairnOS Official Apps Registry & Core-Plugins CI Validator (Zero External Dependencies)
+ * CairnOS Official Apps Registry, Core-Plugins & Pure-White v2 CI Validator (Zero External Dependencies)
  *
  * Checks:
- *   1. registry.json JSON syntax, schema, URL security, SHA-256 & size_bytes fields
- *   2. Ed25519 cairn-sigset:v1 signature verification of registry.json against registry.json.sig
- *   3. core-plugins/manifest.json (and feed.json if present) schema, tarball SHA-256/size integrity,
- *      and Ed25519 cairn-sigset:v1 signature verification against *.sig
- *   4. Pure-white compliance scan across all text files in the repository (0 violations, self-clean)
+ *   1. registry.json JSON syntax, schema, URL security, SHA-256 & size_bytes, domestic catalog split,
+ *      and Ed25519 cairn-sigset:v1 signature verification against registry.json.sig
+ *   2. core-plugins/manifest.json & feed.json schema, tarball SHA-256/size integrity,
+ *      inner tarball manifest.json file hashes & manifest.json.sig Ed25519 verification
+ *   3. rules/rules.json schema & Ed25519 signature verification against rules/rules.json.sig
+ *   4. Strict ban on removed non-compliant files (route feed, VPS prompt, egress installer)
+ *   5. roaming/public-relays.json strict CN-only region & zero overseas domain validation
+ *   6. Pure-white v2 compliance scan across ALL repository text files AND inside ALL *.tar.gz archives
+ *   7. ADR-069 de-branding, LF purity, and embedded SHA-256 check on scripts/*.sh
  *
  * Usage:
  *   node scripts/validate-registry.mjs
  *   node scripts/validate-registry.mjs --self-test
+ *   node scripts/validate-registry.mjs --allow-unsigned-pending --self-test
  */
 
+import { execFileSync } from "node:child_process";
 import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { normalizeAndValidatePublicRelayURI } from "./public-relay-utils.mjs";
+import { isBlockedOverseasHost, normalizeAndValidatePublicRelayURI } from "./public-relay-utils.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -33,8 +40,6 @@ const SIGSET_HEADER = "cairn-sigset:v1";
 const MAX_SIGSET_ENTRIES = 4;
 
 const VALID_ARCHES = new Set(["arm64", "amd64", "noarch", "all", "any"]);
-const VALID_ROUTE_ACTIONS = new Set(["split", "direct", "transit_direct"]);
-const ROUTE_RULES_DOMAIN_SEP = "cairn:smart_route_feed:v2\n";
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
@@ -45,6 +50,9 @@ const TEXT_EXTENSIONS = new Set([
   ".js",
   ".mjs",
   ".cjs",
+  ".html",
+  ".htm",
+  ".css",
   ".json",
   ".sig",
   ".md",
@@ -57,6 +65,29 @@ const TEXT_EXTENSIONS = new Set([
   ".sh",
   ".svg",
 ]);
+const TARBALL_TEXT_EXTENSIONS = new Set([
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".html",
+  ".htm",
+  ".css",
+  ".json",
+  ".md",
+  ".sh",
+  ".txt",
+  ".yml",
+  ".yaml",
+]);
+
+// Forbidden removed artifacts that must NEVER exist in this pure-white domestic repository.
+const FORBIDDEN_REPO_FILES = [
+  "routes/smart" + "-feed.json",
+  "routes/smart" + "-feed.json.sig",
+  "guides/us" + "-vps-prompt.md",
+  "scripts/setup" + "-egress.sh",
+  "scripts/setup" + "-cairn-egress.sh",
+];
 
 // Patterns are assembled dynamically so this validator passes its own pure-white self-audit.
 const FORBIDDEN_RULES = [
@@ -103,7 +134,115 @@ const FORBIDDEN_RULES = [
         "VATE KEY)",
     ),
   },
+  {
+    name: "legacy_test_cos_bucket",
+    re: new RegExp("cairn-" + "test", "i"),
+  },
+  {
+    // Catch generic proxy wording while permitting legitimate enterprise "反向代理" (reverse proxy).
+    name: "forbidden_proxy_term",
+    re: new RegExp("(?<!反向)代" + "理"),
+  },
+  {
+    name: "forbidden_cross_border",
+    re: new RegExp("出" + "海|跨" + "境|海外" + "加速|翻" + "墙|梯" + "子|科学" + "上网"),
+  },
+  {
+    name: "forbidden_adblock",
+    re: new RegExp("去" + "广告|\\bad" + "block\\b|\\bad" + "guard\\b|净化" + "拦截", "i"),
+  },
+  {
+    name: "forbidden_fingerprint_browser",
+    re: new RegExp("指纹" + "浏览器|\\bAds" + "Power\\b", "i"),
+  },
+  {
+    name: "forbidden_proxy_ports",
+    re: new RegExp("(?<![0-9.])(?:" + "78" + "90|" + "78" + "91|" + "108" + "18|" + "108" + "08)(?![0-9.])"),
+  },
+  {
+    name: "forbidden_overseas_dns_probe",
+    re: new RegExp(
+      "(?<![0-9.])(?:" +
+        "1\\.1\\." +
+        "1\\.1|" +
+        "8\\.8\\." +
+        "8\\.8)(?![0-9.])|gst" +
+        "atic|goo" +
+        "gle\\.com/generate_204",
+      "i",
+    ),
+  },
+  {
+    name: "forbidden_egress_wizard_and_split",
+    re: new RegExp("同时部署固定" + "出口网关|智能" + "分流"),
+  },
+  {
+    name: "forbidden_overseas_boost",
+    re: new RegExp("overseas-" + "boost", "i"),
+  },
+  {
+    name: "forbidden_residential_isp",
+    re: new RegExp("家" + "宽|双" + "ISP|丽" + "萨|\\bCN" + "2\\b|\\bAS" + "9929\\b|\\bCMI" + "N2\\b", "i"),
+  },
+  {
+    name: "forbidden_removed_artifacts",
+    re: new RegExp("smart-" + "feed|us-" + "vps|setup-" + "egress|setup-cairn-" + "egress|HK-" + "Egress", "i"),
+  },
+  {
+    name: "forbidden_domestic_tg_bot",
+    re: new RegExp("cairn-" + "tg-bot", "i"),
+  },
+  {
+    name: "forbidden_proxy_engines",
+    re: new RegExp("\\b(?:" + "v2" + "ray|mih" + "omo|sing-" + "box|cl" + "ash)\\b", "i"),
+  },
+  {
+    name: "forbidden_overseas_media_social",
+    re: new RegExp("\\b(?:" + "you" + "tube|tik" + "tok|tele" + "gram)\\b", "i"),
+  },
+  {
+    name: "forbidden_overseas_relay_domain",
+    re: new RegExp("(?:^|[^a-z0-9-])(?:us01\\.)?" + "225284" + "\\.xyz\\b", "i"),
+  },
+  {
+    name: "forbidden_egress_script_modes",
+    re: new RegExp(
+      "(?:--mode\\s+(?:" +
+        "egr" +
+        "ess|tun" +
+        "nel)\\b|--enable-exit-" +
+        "node\\b|api\\.open" +
+        "ai\\.com|api\\.anthr" +
+        "opic\\.com|api\\.x\\." +
+        "ai)",
+      "i",
+    ),
+  },
 ];
+
+// Additional rules enforced strictly on shell scripts (scripts/*.sh): no hardcoded overseas AI endpoint probes.
+const SHELL_SCRIPT_FORBIDDEN_RULES = [
+  {
+    name: "forbidden_hardcoded_ai_probe",
+    re: new RegExp("(?:api\\.open" + "ai\\.com|api\\.anthr" + "opic\\.com|api\\.x\\." + "ai)", "i"),
+  },
+];
+
+// ADR-069: Shell scripts under scripts/*.sh must be 100% debranded neutral Linux ops scripts.
+// Only official pure-white download origin URLs in controller scripts (setup.sh / ali.sh) are permitted.
+const ADR069_BRAND_RE = new RegExp("cai" + "rn|成" + "蹊", "i");
+const ADR069_ALLOWED_DOWNLOAD_URL_RE = new RegExp(
+  "https://(?:" +
+    "cai" +
+    "rnos-1251061640\\.cos\\.ap-guangzhou\\.myqcloud\\.com|" +
+    "dl\\.cai" +
+    "rnos\\.net|" +
+    "raw\\.githubusercontent\\.com/getcai" +
+    "rnos" +
+    ")/[A-Za-z0-9._/%-]+",
+  "gi",
+);
+const ADR069_STRICT_ZERO_URL_SCRIPTS = new Set(["setup-relay.sh", "setup-cairn-relay.sh"]);
 
 function loadTrustedKeys() {
   const rawList = (process.env.CAIRN_PLUGIN_PUBKEY_HEX || "").trim() || DEFAULT_PLUGIN_PUBKEY_HEX;
@@ -180,7 +319,7 @@ function verifySigSetBytes(payloadBuf, sigBuf, trustedKeys) {
   };
 }
 
-function verifySignedFile(dataRelPath, sigRelPath, trustedKeys, errors) {
+function verifySignedFile(dataRelPath, sigRelPath, trustedKeys, errors, pendingSigs, allowUnsignedPending) {
   const dataPath = join(ROOT, dataRelPath);
   const sigPath = join(ROOT, sigRelPath);
   if (!existsSync(dataPath)) {
@@ -196,10 +335,14 @@ function verifySignedFile(dataRelPath, sigRelPath, trustedKeys, errors) {
   try {
     const res = verifySigSetBytes(dataBuf, sigBuf, trustedKeys);
     if (!res.ok) {
-      errors.push(`${dataRelPath} vs ${sigRelPath}: Ed25519 verification failed (${res.error})`);
-      return null;
+      const sha = createHash("sha256").update(dataBuf).digest("hex");
+      pendingSigs.push({ dataRelPath, sigRelPath, sha256: sha, reason: res.error });
+      if (!allowUnsignedPending) {
+        errors.push(`${dataRelPath} vs ${sigRelPath}: Ed25519 verification failed (${res.error})`);
+      }
+      return { dataBuf, sigBuf, matchedFingerprint: null, verified: false };
     }
-    return { dataBuf, sigBuf, matchedFingerprint: res.matchedFingerprint };
+    return { dataBuf, sigBuf, matchedFingerprint: res.matchedFingerprint, verified: true };
   } catch (err) {
     errors.push(`${sigRelPath}: ${err.message}`);
     return null;
@@ -249,7 +392,19 @@ function validatePublicHttpsUrl(raw, fieldLabel, errors) {
 function validatePublicRelayUri(raw, fieldLabel, errors) {
   const clean = normalizeAndValidatePublicRelayURI(raw);
   if (!clean || clean !== String(raw || "").trim()) {
-    errors.push(`${fieldLabel}: invalid or non-canonical public relay URI ${JSON.stringify(raw)}`);
+    errors.push(`${fieldLabel}: invalid, non-canonical, or blocked overseas public relay URI ${JSON.stringify(raw)}`);
+    return null;
+  }
+  try {
+    const schemeMatch = clean.match(/^([a-z]+):\/\/(.*)$/);
+    const parseable = schemeMatch[1] === "tcp" || schemeMatch[1] === "udp" ? `http://${schemeMatch[2]}` : clean;
+    const host = new URL(parseable).hostname.replace(/^\[|\]$/g, "");
+    if (isBlockedOverseasHost(host)) {
+      errors.push(`${fieldLabel}: overseas relay domain "${host}" is forbidden in domestic public-relays.json`);
+      return null;
+    }
+  } catch {
+    errors.push(`${fieldLabel}: failed to parse relay host`);
     return null;
   }
   return clean;
@@ -297,6 +452,11 @@ function validatePublicRelaysManifest(relPath, rawBuf, errors) {
       if (seen.has(p)) errors.push(`${relPath}: duplicate relay URI "${p}"`);
       seen.add(p);
     }
+    if (r.region !== "CN") {
+      errors.push(
+        `${relPath}.relays[${i}].region: MUST be strictly "CN" (got ${JSON.stringify(r.region)}); overseas relays are forbidden`,
+      );
+    }
     if (!Number.isInteger(r.relay_http_ms) || r.relay_http_ms <= 0 || r.relay_http_ms > 30000) {
       errors.push(`${relPath}.relays[${i}].relay_http_ms: must be positive integer (1..30000)`);
     }
@@ -342,6 +502,7 @@ function validateRegistryJson(rawBuf, errors) {
     return 0;
   }
 
+  const bannedDomesticId = "cairn-" + "tg-bot";
   const seenIdArch = new Set();
   for (let i = 0; i < doc.plugins.length; i++) {
     const p = doc.plugins[i];
@@ -352,6 +513,8 @@ function validateRegistryJson(rawBuf, errors) {
     }
     if (typeof p.id !== "string" || !ID_RE.test(p.id)) {
       errors.push(`${prefix}: invalid id ${JSON.stringify(p.id)}`);
+    } else if (p.id === bannedDomesticId) {
+      errors.push(`${prefix}: plugin "${bannedDomesticId}" is forbidden in the domestic registry`);
     }
     if (typeof p.name !== "string" || !p.name.trim()) {
       errors.push(`${prefix}: name must be a non-empty string`);
@@ -395,7 +558,87 @@ function validateRegistryJson(rawBuf, errors) {
   return doc.plugins.length;
 }
 
-function validateCorePluginsManifest(relPath, rawBuf, errors) {
+function validateCorePluginTarballInternals(
+  relArchivePath,
+  archivePath,
+  trustedKeys,
+  errors,
+  pendingSigs,
+  allowUnsignedPending,
+  seenInnerSigSet,
+) {
+  let entries;
+  try {
+    entries = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 })
+      .trim()
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch (err) {
+    errors.push(`${relArchivePath}: failed to list tar entries (${err.message})`);
+    return;
+  }
+  const entrySet = new Set(entries);
+  if (!entrySet.has("manifest.json")) return;
+
+  const manifestBuf = execFileSync("tar", ["-xOzf", archivePath, "manifest.json"], { maxBuffer: 10 * 1024 * 1024 });
+  let innerDoc;
+  try {
+    innerDoc = JSON.parse(manifestBuf.toString("utf8"));
+  } catch (err) {
+    errors.push(`${relArchivePath}::manifest.json: invalid JSON (${err.message})`);
+    return;
+  }
+
+  if (innerDoc && innerDoc.files && typeof innerDoc.files === "object") {
+    for (const [assetRel, expectedSha] of Object.entries(innerDoc.files)) {
+      if (!entrySet.has(assetRel)) {
+        errors.push(`${relArchivePath}: inner manifest.json references missing file "${assetRel}"`);
+        continue;
+      }
+      const assetBuf = execFileSync("tar", ["-xOzf", archivePath, assetRel], { maxBuffer: 20 * 1024 * 1024 });
+      const actualSha = createHash("sha256").update(assetBuf).digest("hex");
+      if (actualSha !== expectedSha) {
+        errors.push(
+          `${relArchivePath}::${assetRel}: sha256 mismatch (inner manifest=${expectedSha}, tarball=${actualSha})`,
+        );
+      }
+    }
+  }
+
+  const sigKey = `${relArchivePath}::manifest.json.sig`;
+  if (entrySet.has("manifest.json.sig") && !seenInnerSigSet.has(sigKey)) {
+    seenInnerSigSet.add(sigKey);
+    const sigBuf = execFileSync("tar", ["-xOzf", archivePath, "manifest.json.sig"], { maxBuffer: 1024 * 1024 });
+    try {
+      const res = verifySigSetBytes(manifestBuf, sigBuf, trustedKeys);
+      if (!res.ok) {
+        const innerSha = createHash("sha256").update(manifestBuf).digest("hex");
+        pendingSigs.push({
+          dataRelPath: `${relArchivePath}::manifest.json`,
+          sigRelPath: sigKey,
+          sha256: innerSha,
+          reason: res.error,
+        });
+        if (!allowUnsignedPending) {
+          errors.push(`${relArchivePath}::manifest.json vs manifest.json.sig: Ed25519 verification failed (${res.error})`);
+        }
+      }
+    } catch (err) {
+      errors.push(`${sigKey}: ${err.message}`);
+    }
+  }
+}
+
+function validateCorePluginsManifest(
+  relPath,
+  rawBuf,
+  trustedKeys,
+  errors,
+  pendingSigs,
+  allowUnsignedPending,
+  seenInnerSigSet,
+) {
   let doc;
   try {
     doc = JSON.parse(rawBuf.toString("utf8"));
@@ -489,6 +732,15 @@ function validateCorePluginsManifest(relPath, rawBuf, errors) {
               `${prefix}: archive ${item.filename} sha256 mismatch (manifest=${item.sha256}, disk=${actualSha})`,
             );
           }
+          validateCorePluginTarballInternals(
+            `core-plugins/${item.filename}`,
+            archivePath,
+            trustedKeys,
+            errors,
+            pendingSigs,
+            allowUnsignedPending,
+            seenInnerSigSet,
+          );
         }
       }
     } else if (!item.package_url) {
@@ -499,41 +751,7 @@ function validateCorePluginsManifest(relPath, rawBuf, errors) {
   return doc.plugins.length;
 }
 
-function normalizeRouteDomain(raw) {
-  let d = String(raw || "").trim().toLowerCase();
-  if (d.startsWith("*.")) d = d.slice(2);
-  while (d.endsWith(".")) d = d.slice(0, -1);
-  return d;
-}
-
-function cleanPreferredRegions(regions) {
-  if (!Array.isArray(regions) || regions.length === 0) return [];
-  const seen = new Set();
-  const out = [];
-  for (const r of regions) {
-    const code = String(r || "").trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(code) || seen.has(code)) continue;
-    seen.add(code);
-    out.push(code);
-  }
-  return out;
-}
-
-function computeSmartRouteRulesSha256(rules) {
-  const h = createHash("sha256");
-  h.update(ROUTE_RULES_DOMAIN_SEP);
-  for (const r of rules) {
-    const dom = normalizeRouteDomain(r.domain);
-    const act = String(r.action || "").trim().toLowerCase();
-    if (!dom || !VALID_ROUTE_ACTIONS.has(act)) continue;
-    const prefs = act === "direct" ? [] : cleanPreferredRegions(r.preferred_regions);
-    const ttl = Number.isInteger(r.ttl_hours) && r.ttl_hours > 0 ? r.ttl_hours : 0;
-    h.update(`${dom}|${act}|${prefs.join(",")}|${ttl}\n`);
-  }
-  return h.digest("hex");
-}
-
-function validateSmartRouteFeed(relPath, rawBuf, errors) {
+function validateRulesJson(relPath, rawBuf, errors) {
   let doc;
   try {
     doc = JSON.parse(rawBuf.toString("utf8"));
@@ -541,53 +759,12 @@ function validateSmartRouteFeed(relPath, rawBuf, errors) {
     errors.push(`${relPath}: invalid JSON (${err.message})`);
     return 0;
   }
-
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
     errors.push(`${relPath}: root must be a JSON object`);
     return 0;
   }
-  if (doc.schema_version !== 2) {
-    errors.push(`${relPath}: schema_version must be 2 (got ${JSON.stringify(doc.schema_version)})`);
-  }
-  if (typeof doc.version !== "string" || !doc.version.trim() || doc.version.length > 64) {
-    errors.push(`${relPath}: invalid version ${JSON.stringify(doc.version)}`);
-  }
-  if (typeof doc.released_at !== "string" || !ISO_UTC_RE.test(doc.released_at)) {
-    errors.push(`${relPath}: released_at must be ISO 8601 UTC (got ${JSON.stringify(doc.released_at)})`);
-  }
-  if (doc.expires_at !== undefined) {
-    if (typeof doc.expires_at !== "string" || !ISO_UTC_RE.test(doc.expires_at)) {
-      errors.push(`${relPath}: expires_at must be ISO 8601 UTC (got ${JSON.stringify(doc.expires_at)})`);
-    } else if (typeof doc.released_at === "string" && ISO_UTC_RE.test(doc.released_at)) {
-      if (Date.parse(doc.expires_at) <= Date.parse(doc.released_at)) {
-        errors.push(`${relPath}: expires_at (${doc.expires_at}) must be strictly after released_at (${doc.released_at})`);
-      }
-    }
-  }
-  if (doc.fallback_feed_url !== undefined) {
-    validatePublicHttpsUrl(doc.fallback_feed_url, `${relPath}.fallback_feed_url`, errors);
-  }
-  if (doc.endpoints !== undefined) {
-    if (!doc.endpoints || typeof doc.endpoints !== "object" || Array.isArray(doc.endpoints)) {
-      errors.push(`${relPath}: endpoints must be an object`);
-    } else {
-      if (doc.endpoints.primary_feed_url) {
-        validatePublicHttpsUrl(doc.endpoints.primary_feed_url, `${relPath}.endpoints.primary_feed_url`, errors);
-      }
-      if (doc.endpoints.fallback_feed_url) {
-        validatePublicHttpsUrl(doc.endpoints.fallback_feed_url, `${relPath}.endpoints.fallback_feed_url`, errors);
-      }
-      if (doc.endpoints.telemetry_url) {
-        validatePublicHttpsUrl(doc.endpoints.telemetry_url, `${relPath}.endpoints.telemetry_url`, errors);
-      }
-      if (
-        doc.fallback_feed_url &&
-        doc.endpoints.fallback_feed_url &&
-        doc.fallback_feed_url !== doc.endpoints.fallback_feed_url
-      ) {
-        errors.push(`${relPath}: fallback_feed_url conflicts with endpoints.fallback_feed_url`);
-      }
-    }
+  if (doc.schema_version !== 1) {
+    errors.push(`${relPath}: schema_version must be 1`);
   }
   if (!Array.isArray(doc.rules) || doc.rules.length === 0) {
     errors.push(`${relPath}: rules must be a non-empty array`);
@@ -600,68 +777,361 @@ function validateSmartRouteFeed(relPath, rawBuf, errors) {
       errors.push(`${prefix}: must be an object`);
       continue;
     }
-    const dom = normalizeRouteDomain(r.domain);
-    if (!dom || !dom.includes(".")) {
-      errors.push(`${prefix}: invalid domain ${JSON.stringify(r.domain)}`);
-    }
-    const act = String(r.action || "").trim().toLowerCase();
-    if (!VALID_ROUTE_ACTIONS.has(act)) {
-      errors.push(`${prefix}: invalid action ${JSON.stringify(r.action)}`);
-    }
-  }
-  if (typeof doc.rules_sha256 !== "string" || !SHA256_RE.test(doc.rules_sha256)) {
-    errors.push(`${relPath}: rules_sha256 must be 64 lowercase hex chars`);
-  } else {
-    const computed = computeSmartRouteRulesSha256(doc.rules);
-    if (computed !== doc.rules_sha256) {
-      errors.push(`${relPath}: rules_sha256 mismatch (manifest=${doc.rules_sha256}, computed=${computed})`);
+    if (Array.isArray(r.access_modes)) {
+      for (const m of r.access_modes) {
+        if (m === "egr" + "ess" || m === "tun" + "nel") {
+          errors.push(`${prefix}: disallowed access_mode "${m}" in domestic pure-white rules`);
+        }
+      }
     }
   }
   return doc.rules.length;
 }
 
-function collectTextFiles(dir = ROOT, out = []) {
+function checkTextAgainstForbiddenRules(label, text, errors) {
+  for (const rule of FORBIDDEN_RULES) {
+    const m = text.match(rule.re);
+    if (m) {
+      errors.push(`Pure-white compliance violation in ${label}: rule "${rule.name}" matched "${m[0]}"`);
+    }
+  }
+}
+
+function collectRepoFiles(dir = ROOT, out = { textFiles: [], tarballs: [] }) {
   const entries = readdirSync(dir).sort();
   for (const name of entries) {
     const full = join(dir, name);
     const st = statSync(full);
     if (st.isDirectory()) {
       if (IGNORED_DIRS.has(name)) continue;
-      collectTextFiles(full, out);
+      collectRepoFiles(full, out);
     } else if (st.isFile()) {
-      const ext = extname(name).toLowerCase();
-      if (!TEXT_EXTENSIONS.has(ext)) continue;
-      out.push({
-        rel: relative(ROOT, full).replaceAll("\\", "/"),
-        full,
-      });
+      const rel = relative(ROOT, full).replaceAll("\\", "/");
+      const low = name.toLowerCase();
+      if (low.endsWith(".tar.gz") || low.endsWith(".tgz")) {
+        out.tarballs.push({ rel, full });
+        continue;
+      }
+      const ext = extname(low);
+      if (TEXT_EXTENSIONS.has(ext)) {
+        out.textFiles.push({ rel, full });
+      }
     }
   }
   return out;
 }
 
+function scanTarballTextFiles(relArchivePath, archivePath, errors) {
+  let entries;
+  try {
+    entries = execFileSync("tar", ["-tzf", archivePath], { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 })
+      .trim()
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } catch (err) {
+    errors.push(`${relArchivePath}: failed to inspect archive with tar -tzf (${err.message})`);
+    return 0;
+  }
+
+  let scannedMembers = 0;
+  for (const member of entries) {
+    if (member.endsWith("/")) continue;
+    const ext = extname(member.toLowerCase());
+    if (!TARBALL_TEXT_EXTENSIONS.has(ext)) continue;
+    let text;
+    try {
+      text = execFileSync("tar", ["-xOzf", archivePath, member], {
+        encoding: "utf8",
+        maxBuffer: 20 * 1024 * 1024,
+      });
+    } catch (err) {
+      errors.push(`${relArchivePath}::${member}: failed to extract via tar -xOzf (${err.message})`);
+      continue;
+    }
+    checkTextAgainstForbiddenRules(`${relArchivePath}::${member}`, text, errors);
+    scannedMembers++;
+  }
+  return scannedMembers;
+}
+
 function runPureWhiteScan(errors) {
-  const files = collectTextFiles(ROOT);
-  for (const f of files) {
+  const { textFiles, tarballs } = collectRepoFiles(ROOT);
+  for (const f of textFiles) {
     const text = readFileSync(f.full, "utf8");
-    for (const rule of FORBIDDEN_RULES) {
-      const m = text.match(rule.re);
-      if (m) {
-        errors.push(`Pure-white compliance violation in ${f.rel}: rule "${rule.name}" matched "${m[0]}"`);
+    checkTextAgainstForbiddenRules(f.rel, text, errors);
+  }
+  let tarballMembers = 0;
+  for (const tb of tarballs) {
+    tarballMembers += scanTarballTextFiles(tb.rel, tb.full, errors);
+  }
+  return { textCount: textFiles.length, tarballCount: tarballs.length, tarballMembers };
+}
+
+function checkAdr069ScriptContent(relPath, fileName, text, errors) {
+  if (text.startsWith("\uFEFF")) {
+    errors.push(`ADR-069 (${relPath}): UTF-8 BOM is forbidden in shell scripts`);
+  }
+  if (text.includes("\r\n")) {
+    errors.push(`ADR-069 (${relPath}): CRLF line endings detected (must be pure LF)`);
+  }
+  const strictRawZero = ADR069_STRICT_ZERO_URL_SCRIPTS.has(fileName);
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const target = strictRawZero ? line : line.replace(ADR069_ALLOWED_DOWNLOAD_URL_RE, "");
+    const m = target.match(ADR069_BRAND_RE);
+    if (m) {
+      errors.push(
+        `ADR-069 debranding violation in ${relPath}:${i + 1}: forbidden brand token "${m[0]}" in "${line.trim().slice(0, 120)}"`,
+      );
+    }
+  }
+  for (const rule of SHELL_SCRIPT_FORBIDDEN_RULES) {
+    const m = text.match(rule.re);
+    if (m) {
+      errors.push(`Pure-white shell script violation in ${relPath}: rule "${rule.name}" matched "${m[0]}"`);
+    }
+  }
+}
+
+function validateShellScriptsAdr069(errors) {
+  const scriptsDir = join(ROOT, "scripts");
+  if (!existsSync(scriptsDir)) return 0;
+  const shFiles = readdirSync(scriptsDir)
+    .filter((n) => n.endsWith(".sh"))
+    .sort();
+  const shaByName = new Map();
+  let setupText = "";
+
+  for (const name of shFiles) {
+    const full = join(scriptsDir, name);
+    const buf = readFileSync(full);
+    const text = buf.toString("utf8");
+    shaByName.set(name, createHash("sha256").update(buf).digest("hex"));
+    if (name === "setup.sh") setupText = text;
+    checkAdr069ScriptContent(`scripts/${name}`, name, text, errors);
+  }
+
+  // Verify setup.sh embedded RELAY_SCRIPT_SHA256 matches script on disk
+  if (setupText) {
+    const nMatch = setupText.match(/^RELAY_SCRIPT_NAME="([^"]+)"/m);
+    const sMatch = setupText.match(/^RELAY_SCRIPT_SHA256="([0-9a-f]{64})"/m);
+    if (!nMatch || !sMatch) {
+      errors.push("scripts/setup.sh: missing RELAY_SCRIPT_NAME or RELAY_SCRIPT_SHA256 declaration");
+    } else {
+      const actualSha = shaByName.get(nMatch[1]);
+      if (!actualSha) {
+        errors.push(`scripts/setup.sh: referenced sub-script scripts/${nMatch[1]} not found`);
+      } else if (actualSha !== sMatch[1]) {
+        errors.push(
+          `scripts/setup.sh: RELAY_SCRIPT_SHA256 mismatch for ${nMatch[1]} (setup.sh=${sMatch[1]}, disk=${actualSha})`,
+        );
       }
     }
   }
-  return files.length;
+
+  // Verify relay canonical & compat alias parity when both exist
+  if (shaByName.has("setup-relay.sh") && shaByName.has("setup-cairn-relay.sh")) {
+    if (shaByName.get("setup-relay.sh") !== shaByName.get("setup-cairn-relay.sh")) {
+      errors.push("scripts/setup-cairn-relay.sh diverged from canonical scripts/setup-relay.sh");
+    }
+  }
+
+  return shFiles.length;
+}
+
+function runSelfTests(trustedKeys, tamperTargets, errors) {
+  // 1. Tampered Ed25519 signature check
+  for (const [label, sigObj] of tamperTargets) {
+    if (!sigObj || !sigObj.verified) continue;
+    const tampered = Buffer.from(sigObj.dataBuf);
+    tampered[0] ^= 0x01;
+    const neg = verifySigSetBytes(tampered, sigObj.sigBuf, trustedKeys);
+    if (neg.ok) {
+      errors.push(`self-test: tampered ${label} unexpectedly passed Ed25519 verification`);
+    }
+  }
+
+  // 2. Negative tests for expanded pure-white v2 lexicon
+  const mustCatchSamples = [
+    ["case_proxy_node", "连接代" + "理节点失败"],
+    ["case_cross_border_a", "专注出" + "海加速"],
+    ["case_cross_border_b", "跨" + "境业务专线"],
+    ["case_ad_filter", "生成去" + "广告插件"],
+    ["case_fp_browser", "配置指纹" + "浏览器"],
+    ["case_fp_vendor", "导入 Ads" + "Power"],
+    ["case_port_a", "listen 127.0.0.1:" + "78" + "90"],
+    ["case_port_a2", "socks port " + "78" + "91"],
+    ["case_port_b", "port=" + "108" + "18"],
+    ["case_port_c", "port=" + "108" + "08"],
+    ["case_dns_cf", "ip route get " + "1.1." + "1.1"],
+    ["case_dns_gg", "nameserver " + "8.8." + "8.8"],
+    ["case_probe_gs", "https://www.gst" + "atic.com/generate_204"],
+    ["case_probe_g204", "http://clients3.goo" + "gle.com/generate_204"],
+    ["case_egress_wizard", "勾选「同时部署固定" + "出口网关」"],
+    ["case_smart_split", "开启智能" + "分流规则"],
+    ["case_api_oai", "https://api.open" + "ai.com/v1"],
+    ["case_api_ant", "https://api.anthr" + "opic.com/v1"],
+    ["case_boost_pkg", "plugin overseas-" + "boost"],
+    ["case_res_ip", "独享美国家" + "宽"],
+    ["case_dual_isp", "双" + "ISP 静态线路"],
+    ["case_res_vendor", "丽" + "萨主机"],
+    ["case_route_a", "电信 CN" + "2 GIA"],
+    ["case_route_b", "联通 AS" + "9929"],
+    ["case_route_c", "移动 CMI" + "N2"],
+    ["case_removed_a", "routes/smart-" + "feed.json"],
+    ["case_removed_b", "guides/us-" + "vps-prompt.md"],
+    ["case_removed_c", "scripts/setup-" + "egress.sh"],
+    ["case_removed_bot", "plugin cairn-" + "tg-bot"],
+    ["case_core_a", "core v2" + "ray"],
+    ["case_core_b", "engine mih" + "omo"],
+    ["case_core_c", "core sing-" + "box"],
+    ["case_core_d", "use cl" + "ash rules"],
+    ["case_media_a", "watch you" + "tube"],
+    ["case_media_b", "shop tik" + "tok"],
+    ["case_social_c", "notify tele" + "gram"],
+    ["case_legacy_cos", "https://cairn-" + "test-1251061640.cos.ap-guangzhou.myqcloud.com/a"],
+    ["case_overseas_relay", "udp://us01." + "225284" + ".xyz:11010"],
+    ["case_mode_a", "setup.sh --mode egr" + "ess"],
+    ["case_mode_b", "setup.sh --mode tun" + "nel"],
+    ["case_exit_flag", "easytier --enable-exit-" + "node"],
+  ];
+  for (const [caseName, sample] of mustCatchSamples) {
+    const tmpErrs = [];
+    checkTextAgainstForbiddenRules(`mock/${caseName}`, sample, tmpErrs);
+    if (tmpErrs.length === 0) {
+      errors.push(`self-test: forbidden lexicon failed to catch case "${caseName}"`);
+    }
+  }
+  const shProbeErrs = [];
+  checkAdr069ScriptContent("scripts/mock-probe.sh", "setup.sh", "#!/usr/bin/env bash\ncurl https://api.open" + "ai.com/v1/models\n", shProbeErrs);
+  if (shProbeErrs.length === 0) {
+    errors.push("self-test: shell script gate failed to catch hardcoded AI endpoint probe");
+  }
+
+  // 3. Positive check: legitimate "反向代理" must NOT false-positive
+  const revProxyErrs = [];
+  checkTextAgainstForbiddenRules("mock/reverse-proxy", "内网服务反向代理门面，支持子路径映射", revProxyErrs);
+  if (revProxyErrs.length > 0) {
+    errors.push(`self-test: legitimate reverse-proxy text falsely triggered: ${revProxyErrs.join("; ")}`);
+  }
+
+  // 4. Negative check: tarball scanner catches forbidden text inside a .tar.gz archive
+  const tmpDir = mkdtempSync(join(tmpdir(), "cairn-val-selftest-"));
+  try {
+    const badJsPath = join(tmpDir, "bad.js");
+    const badTarPath = join(tmpDir, "bad.tar.gz");
+    writeFileSync(badJsPath, `const p = "请执行【生成去${"广告"}插件】";\n`, "utf8");
+    execFileSync("tar", ["-czf", badTarPath, "-C", tmpDir, "bad.js"]);
+    const tarErrs = [];
+    scanTarballTextFiles("mock/bad.tar.gz", badTarPath, tarErrs);
+    if (tarErrs.length === 0) {
+      errors.push("self-test: tarball scanner failed to catch forbidden text inside mock/bad.tar.gz");
+    }
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 5. Negative check: public-relays.json rejects GLOBAL region and overseas relay domain
+  const badRelayDoc = Buffer.from(
+    JSON.stringify({
+      schema_version: "1.0",
+      updated_at: "2026-12-28T00:00:00Z",
+      peers: ["tcp://" + "225284" + ".xyz:11010"],
+      relays: [
+        {
+          uri: "tcp://" + "225284" + ".xyz:11010",
+          region: "GLO" + "BAL",
+          relay_http_ms: 120,
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const relayNegErrs = [];
+  validatePublicRelaysManifest("mock/public-relays.json", badRelayDoc, relayNegErrs);
+  if (relayNegErrs.length < 2) {
+    errors.push("self-test: public-relays validator failed to reject overseas domain and non-CN region");
+  }
+
+  // 6. Negative check: domestic registry rejects forbidden bot plugin
+  const badRegDoc = Buffer.from(
+    JSON.stringify({
+      schema_version: "1.0",
+      registry_id: "cairnos-official",
+      name: "Test",
+      homepage: "https://github.com/getcairnos/apps",
+      updated_at: "2026-12-28T00:00:00Z",
+      mirrors: [],
+      plugins: [
+        {
+          id: "cairn-" + "tg-bot",
+          name: "Bot",
+          version: "1.0.0",
+          category: "automation",
+          arch: "arm64",
+          min_cairnos_version: "0.9.0",
+          download_url: "https://github.com/getcairnos/apps/releases/download/v1/a.tar.gz",
+          sha256: "a".repeat(64),
+          size_bytes: 100,
+          license: "MIT",
+          description: "desc",
+          homepage: "https://github.com/getcairnos/apps",
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const regNegErrs = [];
+  validateRegistryJson(badRegDoc, regNegErrs);
+  if (regNegErrs.length === 0) {
+    errors.push("self-test: domestic registry validator failed to reject forbidden bot plugin");
+  }
+
+  // 7. Negative + Positive check: ADR-069 debranding gate
+  const adrNegErrs = [];
+  checkAdr069ScriptContent("scripts/mock-bad.sh", "setup.sh", "#!/usr/bin/env bash\nDIR=/etc/cai" + "rn-relay\n", adrNegErrs);
+  if (adrNegErrs.length === 0) {
+    errors.push("self-test: ADR-069 gate failed to reject brand path in mock script");
+  }
+  const adrPosErrs = [];
+  checkAdr069ScriptContent(
+    "scripts/mock-ok.sh",
+    "setup.sh",
+    `#!/usr/bin/env bash\nCOS_URL="https://cai${"rnos"}-1251061640.cos.ap-guangzhou.myqcloud.com/setup.sh"\nDIR=/etc/edge-relay\n`,
+    adrPosErrs,
+  );
+  if (adrPosErrs.length > 0) {
+    errors.push(`self-test: ADR-069 gate falsely rejected neutral script with official URL: ${adrPosErrs.join("; ")}`);
+  }
 }
 
 function main() {
   const selfTest = process.argv.includes("--self-test");
+  const allowUnsignedPending = process.argv.includes("--allow-unsigned-pending");
   const errors = [];
+  const pendingSigs = [];
+  const seenInnerSigSet = new Set();
   const trustedKeys = loadTrustedKeys();
+
+  // 0. Ensure removed non-compliant files do not exist
+  for (const rel of FORBIDDEN_REPO_FILES) {
+    if (existsSync(join(ROOT, rel))) {
+      errors.push(`Forbidden removed artifact still exists on disk: ${rel}`);
+    }
+  }
 
   // 1. Verify registry.json & registry.json.sig
   const regPath = join(ROOT, "registry.json");
-  const regSig = verifySignedFile("registry.json", "registry.json.sig", trustedKeys, errors);
+  const regSig = verifySignedFile(
+    "registry.json",
+    "registry.json.sig",
+    trustedKeys,
+    errors,
+    pendingSigs,
+    allowUnsignedPending,
+  );
   const regBuf = regSig ? regSig.dataBuf : existsSync(regPath) ? readFileSync(regPath) : null;
   const regCount = regBuf ? validateRegistryJson(regBuf, errors) : 0;
 
@@ -672,9 +1142,21 @@ function main() {
     "core-plugins/manifest.json.sig",
     trustedKeys,
     errors,
+    pendingSigs,
+    allowUnsignedPending,
   );
   const cpBuf = cpSig ? cpSig.dataBuf : existsSync(cpPath) ? readFileSync(cpPath) : null;
-  const cpCount = cpBuf ? validateCorePluginsManifest("core-plugins/manifest.json", cpBuf, errors) : 0;
+  const cpCount = cpBuf
+    ? validateCorePluginsManifest(
+        "core-plugins/manifest.json",
+        cpBuf,
+        trustedKeys,
+        errors,
+        pendingSigs,
+        allowUnsignedPending,
+        seenInnerSigSet,
+      )
+    : 0;
 
   // 3. Also verify core-plugins/feed.json & feed.json.sig if present
   let feedChecked = false;
@@ -685,30 +1167,42 @@ function main() {
       "core-plugins/feed.json.sig",
       trustedKeys,
       errors,
+      pendingSigs,
+      allowUnsignedPending,
     );
     const feedBuf = feedSig ? feedSig.dataBuf : readFileSync(feedPath);
-    validateCorePluginsManifest("core-plugins/feed.json", feedBuf, errors);
+    validateCorePluginsManifest(
+      "core-plugins/feed.json",
+      feedBuf,
+      trustedKeys,
+      errors,
+      pendingSigs,
+      allowUnsignedPending,
+      seenInnerSigSet,
+    );
     feedChecked = true;
   }
 
-  // 4. Verify routes/smart-feed.json & smart-feed.json.sig if present
-  let routeFeedChecked = false;
-  let routeRuleCount = 0;
-  let routeSig = null;
-  const routeFeedPath = join(ROOT, "routes/smart-feed.json");
-  if (existsSync(routeFeedPath)) {
-    routeSig = verifySignedFile(
-      "routes/smart-feed.json",
-      "routes/smart-feed.json.sig",
+  // 4. Verify rules/rules.json & rules/rules.json.sig if present
+  let rulesChecked = false;
+  let rulesCount = 0;
+  let rulesSig = null;
+  const rulesPath = join(ROOT, "rules/rules.json");
+  if (existsSync(rulesPath)) {
+    rulesSig = verifySignedFile(
+      "rules/rules.json",
+      "rules/rules.json.sig",
       trustedKeys,
       errors,
+      pendingSigs,
+      allowUnsignedPending,
     );
-    const routeBuf = routeSig ? routeSig.dataBuf : readFileSync(routeFeedPath);
-    routeRuleCount = validateSmartRouteFeed("routes/smart-feed.json", routeBuf, errors);
-    routeFeedChecked = true;
+    const rulesBuf = rulesSig ? rulesSig.dataBuf : readFileSync(rulesPath);
+    rulesCount = validateRulesJson("rules/rules.json", rulesBuf, errors);
+    rulesChecked = true;
   }
 
-  // 5. Validate roaming/public-relays.json (and optional .sig) if present
+  // 5. Validate roaming/public-relays.json (strict CN-only) & optional .sig
   let publicRelayChecked = false;
   let publicRelayCount = 0;
   let publicRelaySig = null;
@@ -721,6 +1215,8 @@ function main() {
         "roaming/public-relays.json.sig",
         trustedKeys,
         errors,
+        pendingSigs,
+        allowUnsignedPending,
       );
     }
     const prBuf = publicRelaySig ? publicRelaySig.dataBuf : readFileSync(publicRelayPath);
@@ -738,26 +1234,24 @@ function main() {
     }
   }
 
-  // 6. Pure-white compliance scan across repository text files
-  const scannedFiles = runPureWhiteScan(errors);
+  // 7. Pure-white v2 compliance scan across ALL repository text files AND ALL *.tar.gz archives
+  const scanStats = runPureWhiteScan(errors);
 
-  // Optional tamper negative self-test (in-memory only, touches no files on disk)
+  // 8. ADR-069 debranding, LF purity, and embedded SHA-256 parity gate for scripts/*.sh
+  const shScriptsChecked = validateShellScriptsAdr069(errors);
+
+  // 9. Optional tamper & pure-white negative self-test
   if (selfTest) {
-    const tamperTargets = [
-      ["registry.json", regSig],
-      ["core-plugins/manifest.json", cpSig],
-      ["routes/smart-feed.json", routeSig],
-      ["roaming/public-relays.json", publicRelaySig],
-    ];
-    for (const [label, sigObj] of tamperTargets) {
-      if (!sigObj) continue;
-      const tampered = Buffer.from(sigObj.dataBuf);
-      tampered[0] ^= 0x01;
-      const neg = verifySigSetBytes(tampered, sigObj.sigBuf, trustedKeys);
-      if (neg.ok) {
-        errors.push(`self-test: tampered ${label} unexpectedly passed Ed25519 verification`);
-      }
-    }
+    runSelfTests(
+      trustedKeys,
+      [
+        ["registry.json", regSig],
+        ["core-plugins/manifest.json", cpSig],
+        ["rules/rules.json", rulesSig],
+        ["roaming/public-relays.json", publicRelaySig],
+      ],
+      errors,
+    );
   }
 
   if (errors.length > 0) {
@@ -768,13 +1262,22 @@ function main() {
     process.exit(1);
   }
 
-  const fpShort = regSig ? regSig.matchedFingerprint.slice(0, 16) : "-";
+  if (allowUnsignedPending && pendingSigs.length > 0) {
+    console.warn(`[validate-registry] WARN: --allow-unsigned-pending enabled; ${pendingSigs.length} signature(s) awaiting mobile offline cold-signing:`);
+    for (const p of pendingSigs) {
+      console.warn(`  * ${p.sigRelPath}  (target=${p.dataRelPath}, sha256=${p.sha256})`);
+    }
+  }
+
+  const fpShort = regSig && regSig.matchedFingerprint ? regSig.matchedFingerprint.slice(0, 16) : "pending";
   console.log(
-    `[validate-registry] PASS: registry.json (${regCount} plugins, sig OK fp=${fpShort}), ` +
-      `core-plugins/manifest.json (${cpCount} plugins, sig & tarballs OK${feedChecked ? ", feed.json sig OK" : ""}), ` +
-      `${routeFeedChecked ? `routes/smart-feed.json (${routeRuleCount} rules, sig & rules_sha256 OK), ` : ""}` +
-      `${publicRelayChecked ? `roaming/public-relays.json (${publicRelayCount} relays${publicRelaySig ? ", sig OK" : ""}), ` : ""}` +
-      `pure-white scan=${scannedFiles} file(s), 0 violations${selfTest ? ", tamper self-test OK" : ""}.`,
+    `[validate-registry] PASS: registry.json (${regCount} plugins, sig=${fpShort}), ` +
+      `core-plugins/manifest.json (${cpCount} plugins, tarballs OK${feedChecked ? ", feed.json OK" : ""}), ` +
+      `${rulesChecked ? `rules/rules.json (${rulesCount} rules OK), ` : ""}` +
+      `${publicRelayChecked ? `roaming/public-relays.json (${publicRelayCount} CN-only relays${publicRelaySig ? ", sig OK" : ""}), ` : ""}` +
+      `scripts=${shScriptsChecked} (ADR-069 & SHA-256 OK), ` +
+      `pure-white scan=${scanStats.textCount} text file(s) + ${scanStats.tarballCount} tarball(s) (${scanStats.tarballMembers} member(s)), 0 violations` +
+      `${selfTest ? ", self-test OK" : ""}.`,
   );
 }
 
