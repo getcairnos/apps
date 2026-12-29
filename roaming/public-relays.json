@@ -1,49 +1,49 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-29T02:04:33Z",
+  "updated_at": "2026-12-29T04:12:27Z",
   "probe_method": "easytier-no-tun-disable-p2p-http200",
   "peers": [
     "tcp://225284.xyz:11010",
     "udp://et.basd1.de:11010",
     "wss://et.xn--6kr850c.com",
-    "tcp://easytier.weiai.org.cn:11010",
-    "tcp://183.230.36.171:11010"
+    "tcp://183.230.36.171:11010",
+    "tcp://easytier.weiai.org.cn:11010"
   ],
   "relays": [
     {
       "uri": "tcp://225284.xyz:11010",
       "region": "GLOBAL",
-      "relay_http_ms": 223,
+      "relay_http_ms": 271,
       "uptime_24h": 0.9986,
-      "verified_at": "2026-12-29T02:04:33Z"
+      "verified_at": "2026-12-29T04:12:27Z"
     },
     {
       "uri": "udp://et.basd1.de:11010",
       "region": "CN",
-      "relay_http_ms": 223,
+      "relay_http_ms": 266,
       "uptime_24h": 0.7889,
-      "verified_at": "2026-12-29T02:04:33Z"
+      "verified_at": "2026-12-29T04:12:27Z"
     },
     {
       "uri": "wss://et.xn--6kr850c.com",
       "region": "GLOBAL",
-      "relay_http_ms": 710,
+      "relay_http_ms": 599,
       "uptime_24h": 1,
-      "verified_at": "2026-12-29T02:04:33Z"
-    },
-    {
-      "uri": "tcp://easytier.weiai.org.cn:11010",
-      "region": "CN",
-      "relay_http_ms": 1021,
-      "uptime_24h": 1,
-      "verified_at": "2026-12-29T02:04:33Z"
+      "verified_at": "2026-12-29T04:12:27Z"
     },
     {
       "uri": "tcp://183.230.36.171:11010",
       "region": "CN",
-      "relay_http_ms": 1058,
+      "relay_http_ms": 1005,
       "uptime_24h": 1,
-      "verified_at": "2026-12-29T02:04:33Z"
+      "verified_at": "2026-12-29T04:12:27Z"
+    },
+    {
+      "uri": "tcp://easytier.weiai.org.cn:11010",
+      "region": "CN",
+      "relay_http_ms": 494,
+      "uptime_24h": 1,
+      "verified_at": "2026-12-29T04:12:27Z"
     }
   ]
 }
