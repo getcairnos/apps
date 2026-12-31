@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-31T05:10:28Z",
+  "updated_at": "2026-12-31T13:11:49Z",
   "probe_method": "easytier-no-tun-disable-p2p-http200",
   "peers": [
     "tcp://183.230.36.171:11010"
@@ -9,9 +9,9 @@
     {
       "uri": "tcp://183.230.36.171:11010",
       "region": "CN",
-      "relay_http_ms": 1005,
+      "relay_http_ms": 725,
       "uptime_24h": 0.9,
-      "verified_at": "2026-12-31T05:10:28Z"
+      "verified_at": "2026-12-31T13:11:49Z"
     }
   ]
 }
